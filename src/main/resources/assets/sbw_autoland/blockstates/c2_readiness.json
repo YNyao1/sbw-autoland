@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "sbw_autoland:block/c2_base",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "sbw_autoland:block/c2_base",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "sbw_autoland:block/c2_base",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "sbw_autoland:block/c2_base",
+      "y": 270
+    }
+  }
+}

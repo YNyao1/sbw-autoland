@@ -1,0 +1,212 @@
+import java.util.zip.ZipFile
+
+plugins {
+    id 'eclipse'
+    id 'idea'
+    id 'maven-publish'
+    id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
+    id 'org.spongepowered.mixin' version '0.7.+'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = 'sbw-autoland'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+// Extract nested Jar-in-Jar dependencies (SimpleBedrockModel + MAE) from Superb Warfare jar
+def extractedLibsDir = file('.gradle/extracted-libs')
+def sbwJarFile = file("libs/${sbw_jar_name}.jar")
+def extractedNestedSpecs = []
+
+if (sbwJarFile.exists()) {
+    extractedLibsDir.mkdirs()
+    new ZipFile(sbwJarFile).withCloseable { sbwZip ->
+        sbwZip.entries().each { entry ->
+            if (entry.name.startsWith('META-INF/jarjar/simplebedrockmodel-') && entry.name.endsWith('.jar')) {
+                def sbmName = new File(entry.name).name
+                def sbmFile = new File(extractedLibsDir, sbmName)
+                if (!sbmFile.exists() || sbmFile.length() != entry.size) {
+                    sbmFile.bytes = sbwZip.getInputStream(entry).bytes
+                }
+                extractedNestedSpecs.add(sbmName.replaceFirst(/\.jar$/, ''))
+                new ZipFile(sbmFile).withCloseable { sbmZip ->
+                    sbmZip.entries().each { nested ->
+                        if (nested.name.startsWith('META-INF/jarjar/mae-') && nested.name.endsWith('.jar')) {
+                            def maeName = new File(nested.name).name
+                            def maeFile = new File(extractedLibsDir, maeName)
+                            if (!maeFile.exists() || maeFile.length() != nested.size) {
+                                maeFile.bytes = sbmZip.getInputStream(nested).bytes
+                            }
+                            extractedNestedSpecs.add(maeName.replaceFirst(/\.jar$/, ''))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+minecraft {
+    mappings channel: mapping_channel, version: mapping_version
+
+    copyIdeResources = true
+
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'info'
+
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        client {
+            property 'forge.enabledGameTestNamespaces', mod_id
+        }
+
+        server {
+            workingDirectory project.file('run-server')
+            property 'forge.enabledGameTestNamespaces', mod_id
+            args '--nogui'
+        }
+    }
+}
+
+mixin {
+    add sourceSets.main, "${mod_id}.refmap.json"
+    config "${mod_id}.mixins.json"
+}
+
+repositories {
+    mavenCentral()
+    flatDir {
+        dirs 'libs', extractedLibsDir
+    }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // Mixin annotation processor (generates sbw_autoland.refmap.json)
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    // Superb Warfare (deobfuscated for Official Mappings)
+    if (sbwJarFile.exists()) {
+        def sbwIdx = sbw_jar_name.indexOf('-')
+        implementation fg.deobf("local:${sbw_jar_name.substring(0, sbwIdx)}:${sbw_jar_name.substring(sbwIdx + 1)}")
+    } else {
+        logger.warn("WARNING: libs/${sbw_jar_name}.jar not found! Copy it from your MC mods folder into libs/.")
+    }
+
+    // Nested Jar-in-Jar from Superb Warfare (SimpleBedrockModel + MAE)
+    extractedNestedSpecs.each { baseName ->
+        def idx = baseName.indexOf('-')
+        if (idx > 0) {
+            def dep = fg.deobf("extracted:${baseName.substring(0, idx)}:${baseName.substring(idx + 1)}")
+            compileOnly dep
+            testImplementation dep
+        } else {
+            def dep = files("${extractedLibsDir}/${baseName}.jar")
+            compileOnly dep
+            testImplementation dep
+        }
+    }
+
+    // Kotlin for Forge (runtime dependency of Superb Warfare)
+    if (file("libs/${kotlinforforge_jar_name}.jar").exists()) {
+        def kffIdx = kotlinforforge_jar_name.indexOf('-')
+        runtimeOnly fg.deobf("local:${kotlinforforge_jar_name.substring(0, kffIdx)}:${kotlinforforge_jar_name.substring(kffIdx + 1)}")
+    }
+
+    // JUnit 5 for automated test suite
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            forge_version          : forge_version,
+            forge_version_range    : forge_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors
+    ]
+    inputs.properties replaceProperties
+
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+    exclude 'META-INF/MANIFEST.MF'
+}
+
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes([
+                'Specification-Title'     : mod_id,
+                'Specification-Vendor'    : mod_authors,
+                'Specification-Version'   : '1',
+                'Implementation-Title'    : project.name,
+                'Implementation-Version'  : project.jar.archiveVersion,
+                'Implementation-Vendor'   : mod_authors,
+                'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
+                'MixinConfigs'            : "${mod_id}.mixins.json"
+        ])
+    }
+    finalizedBy 'reobfJar'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = true
+        exceptionFormat = 'full'
+    }
+    if (project.hasProperty('dragonriseJar')) {
+        systemProperty 'sbw.dragonriseJar', project.property('dragonriseJar')
+    }
+    if (project.hasProperty('reobfJarPath')) {
+        systemProperty 'sbw.reobfJar', project.property('reobfJarPath')
+    }
+}
+
+tasks.register('verifyJar', Test) {
+    description = 'Verifies the final reobfuscated mod jar (refmap, manifest, and SRG bytecode contracts).'
+    group = 'verification'
+    dependsOn 'reobfJar'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    filter {
+        includeTestsMatching 'com.yn.sbwautoland.SbwAutoLandJUnitSuite.c2MilestoneTest'
+    }
+    doFirst {
+        systemProperty 'sbw.reobfJar', tasks.named('jar').get().archiveFile.get().asFile.absolutePath
+        if (sbwJarFile.exists()) {
+            systemProperty 'sbw.srgSbwJar', sbwJarFile.absolutePath
+        }
+    }
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = true
+        exceptionFormat = 'full'
+    }
+}

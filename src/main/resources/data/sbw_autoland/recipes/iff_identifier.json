@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":[" R ","RCR"," R "],"key":{"R":{"item":"minecraft:redstone"},"C":{"item":"minecraft:copper_ingot"}},"result":{"item":"sbw_autoland:iff_identifier"}}

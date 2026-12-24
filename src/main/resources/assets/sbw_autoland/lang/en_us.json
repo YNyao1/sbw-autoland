@@ -1,0 +1,23 @@
+{
+  "itemGroup.sbw_autoland": "SBW Tactical Flight & Airdrop",
+  "item.sbw_autoland.laser_designator": "Laser Target Designator (CAS)",
+  "item.sbw_autoland.tactical_strike_map": "Tactical Strike Command Map (CAS)",
+  "item.sbw_autoland.airdrop_radio": "Airdrop Call Radio (C-130)",
+  "item.sbw_autoland.sbw_infinite_ammo_box": "SBW Tactical Infinite Ammo Box",
+  "item.sbw_autoland.kuangbiao_cradle": "Kuangbiao No.1 Bomb Maintenance Cradle",
+  "item.sbw_autoland.kuangbiao_bomb": "Kuangbiao No.1 Stand-off Bomb",
+  "item.sbw_autoland.kuangbiao_detonator": "Kuangbiao No.1 Ground Test Detonator",
+  "item.sbw_autoland.airport_surveyor": "Airport Surveyor",
+  "item.sbw_autoland.airport_planner": "Airport Planner Map",
+  "item.sbw_autoland.iff_identifier": "IFF Transponder",
+  "weapon.sbw_autoland.kuangbiao": "Kuangbiao No.1 Stand-off Bomb",
+  "sbw_autoland.kuangbiao": "Kuangbiao No.1 Stand-off Bomb",
+  "key.categories.sbw_autoland": "SBW AutoLand & Airdrop",
+  "key.sbw_autoland.airdrop": "C-130 Trigger Airdrop / Parachute",
+  "key.sbw_autoland.toggle_hatch": "C-130 Toggle Cargo Ramp",
+  "key.sbw_autoland.toggle_cargo": "C-130 Load / Unload Cargo",
+  "key.sbw_autoland.kuangbiao_release": "Qiang-5 Release Kuangbiao No.1",
+  "block.sbw_autoland.c2_strategic": "01 Strategic Picture Wall",
+  "block.sbw_autoland.c2_readiness": "02 Wing Readiness Wall",
+  "block.sbw_autoland.c2_panel": "Joint Command Console Panel"
+}

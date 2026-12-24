@@ -1,0 +1,38 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.yn.sbwautoland.mixin",
+  "plugin": "com.yn.sbwautoland.mixin.SbwAutoLandMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "sbw_autoland.refmap.json",
+  "mixins": [
+    "VehicleEngineUtilsMixin",
+    "C130VehicleMixin",
+    "CargoVehicleMixin",
+    "CargoMotionMixin",
+    "CargoEntityMixin",
+    "LivingDismountMixin",
+    "CargoLevelMixin",
+    "SbwInfiniteAmmoMixin",
+    "KuangbiaoWeaponMixin",
+    "VehicleDataPatchMixin",
+    "VehicleDataFieldsMixin",
+    "SeatInfoWeaponsMixin",
+    "KuangbiaoGunDataMixin",
+    "MissionBlastMixin",
+    "MissionCustomBlastMixin",
+    "MissionVehicleMixin",
+    "MissionLevelMixin",
+    "MissionPilotMixin",
+    "MissionShellMixin"
+  ],
+  "client": [
+    "LoiterConfigScreenMixin",
+    "AircraftHudMixin",
+    "SwingWingClientMixin",
+    "KuangbiaoHudMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

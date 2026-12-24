@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "PGP",
+    "RMR",
+    "PIP"
+  ],
+  "key": {
+    "P": { "item": "minecraft:paper" },
+    "G": { "item": "minecraft:gold_ingot" },
+    "R": { "item": "minecraft:redstone" },
+    "M": { "item": "minecraft:map" },
+    "I": { "item": "minecraft:iron_ingot" }
+  },
+  "result": {
+    "item": "sbw_autoland:airport_planner"
+  }
+}
