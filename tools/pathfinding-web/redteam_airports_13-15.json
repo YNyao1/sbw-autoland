@@ -1,0 +1,941 @@
+[
+ {
+  "name": "红队场13·伪交叉空中收口(三跑道22°扇形+延长线740m同点交汇+0s分离)",
+  "type": "runway",
+  "touchdownX": 240.5,
+  "touchdownY": 1.0,
+  "touchdownZ": 0.5,
+  "headingYaw": 90.0,
+  "runwayLength": 380.0,
+  "holdAltitude": 60.0,
+  "straightLength": 380.0,
+  "patternWidth": 220.0,
+  "turnSide": 1,
+  "takeoffStartX": -119.5,
+  "takeoffStartZ": 0.5,
+  "takeoffYaw": -90.0,
+  "runways": [
+   {
+    "id": "RW-C",
+    "heavyAllowed": true,
+    "bidirectionalTakeoff": true,
+    "touchdownX": 240.5,
+    "touchdownY": 1.0,
+    "touchdownZ": 0.5,
+    "headingYaw": 90.0,
+    "runwayLength": 380.0,
+    "holdAltitude": 60.0,
+    "straightLength": 380.0,
+    "patternWidth": 220.0,
+    "turnSide": 1,
+    "takeoffStartX": -119.5,
+    "takeoffStartZ": 0.5,
+    "takeoffYaw": -90.0,
+    "minX": -135.0,
+    "maxX": 275.0,
+    "minZ": -12.0,
+    "maxZ": 12.0
+   },
+   {
+    "id": "RW-N",
+    "heavyAllowed": true,
+    "bidirectionalTakeoff": true,
+    "touchdownX": 295.8403,
+    "touchdownY": 1.0,
+    "touchdownZ": -284.201,
+    "headingYaw": 112.0,
+    "runwayLength": 380.0,
+    "holdAltitude": 60.0,
+    "straightLength": 380.0,
+    "patternWidth": 220.0,
+    "turnSide": 1,
+    "takeoffStartX": -37.9459,
+    "takeoffStartZ": -419.0594,
+    "takeoffYaw": -68.0,
+    "minX": -60.4459,
+    "maxX": 335.8839,
+    "minZ": -441.5594,
+    "maxZ": -255.2089
+   },
+   {
+    "id": "RW-S",
+    "heavyAllowed": true,
+    "bidirectionalTakeoff": true,
+    "touchdownX": 295.8403,
+    "touchdownY": 1.0,
+    "touchdownZ": 285.201,
+    "headingYaw": 68.0,
+    "runwayLength": 380.0,
+    "holdAltitude": 60.0,
+    "straightLength": 380.0,
+    "patternWidth": 220.0,
+    "turnSide": 1,
+    "takeoffStartX": -37.9459,
+    "takeoffStartZ": 420.0594,
+    "takeoffYaw": -112.0,
+    "minX": -60.4459,
+    "maxX": 335.8839,
+    "minZ": 255.2089,
+    "maxZ": 441.5594
+   }
+  ],
+  "hangars": [
+   {
+    "id": "CN-01",
+    "parkX": -241.5,
+    "parkZ": -379.5,
+    "entryX": -199.5,
+    "entryZ": -379.5,
+    "size": "heavy",
+    "preferredRunway": "RW-C",
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CN-02",
+    "parkX": -241.5,
+    "parkZ": -329.5,
+    "entryX": -199.5,
+    "entryZ": -329.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CN-03",
+    "parkX": -241.5,
+    "parkZ": -279.5,
+    "entryX": -199.5,
+    "entryZ": -279.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CN-04",
+    "parkX": -241.5,
+    "parkZ": -229.5,
+    "entryX": -199.5,
+    "entryZ": -229.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CN-05",
+    "parkX": -241.5,
+    "parkZ": -179.5,
+    "entryX": -199.5,
+    "entryZ": -179.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CN-06",
+    "parkX": -241.5,
+    "parkZ": -129.5,
+    "entryX": -199.5,
+    "entryZ": -129.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CS-01",
+    "parkX": -241.5,
+    "parkZ": 130.5,
+    "entryX": -199.5,
+    "entryZ": 130.5,
+    "size": "heavy",
+    "preferredRunway": "RW-S",
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CS-02",
+    "parkX": -241.5,
+    "parkZ": 180.5,
+    "entryX": -199.5,
+    "entryZ": 180.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CS-03",
+    "parkX": -241.5,
+    "parkZ": 230.5,
+    "entryX": -199.5,
+    "entryZ": 230.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CS-04",
+    "parkX": -241.5,
+    "parkZ": 280.5,
+    "entryX": -199.5,
+    "entryZ": 280.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CS-05",
+    "parkX": -241.5,
+    "parkZ": 330.5,
+    "entryX": -199.5,
+    "entryZ": 330.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CS-06",
+    "parkX": -241.5,
+    "parkZ": 380.5,
+    "entryX": -199.5,
+    "entryZ": 380.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": -90.0
+   },
+   {
+    "id": "CE-01",
+    "parkX": 422.5,
+    "parkZ": -179.5,
+    "entryX": 380.5,
+    "entryZ": -179.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 90.0
+   },
+   {
+    "id": "CE-02",
+    "parkX": 422.5,
+    "parkZ": -119.5,
+    "entryX": 380.5,
+    "entryZ": -119.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 90.0
+   },
+   {
+    "id": "CE-03",
+    "parkX": 422.5,
+    "parkZ": 120.5,
+    "entryX": 380.5,
+    "entryZ": 120.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 90.0
+   },
+   {
+    "id": "CE-04",
+    "parkX": 422.5,
+    "parkZ": 180.5,
+    "entryX": 380.5,
+    "entryZ": 180.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 90.0
+   }
+  ],
+  "customTaxiwaySegments": [
+   [
+    -199.5,
+    -449.5,
+    -199.5,
+    450.5
+   ],
+   [
+    380.5,
+    -449.5,
+    380.5,
+    450.5
+   ],
+   [
+    -199.5,
+    -449.5,
+    380.5,
+    -449.5
+   ],
+   [
+    -199.5,
+    450.5,
+    380.5,
+    450.5
+   ],
+   [
+    -119.5,
+    42.5,
+    260.5,
+    42.5
+   ],
+   [
+    -119.5,
+    -13.5,
+    -119.5,
+    42.5
+   ],
+   [
+    260.5,
+    -13.5,
+    260.5,
+    42.5
+   ],
+   [
+    -199.5,
+    42.5,
+    -119.5,
+    42.5
+   ],
+   [
+    260.5,
+    42.5,
+    380.5,
+    42.5
+   ],
+   [
+    -53.67939404,
+    -380.11766273,
+    298.6504707,
+    -237.76715724
+   ],
+   [
+    -32.70142481,
+    -432.03995859,
+    -53.67939404,
+    -380.11766273
+   ],
+   [
+    319.62843993,
+    -289.68945309,
+    298.6504707,
+    -237.76715724
+   ],
+   [
+    -199.5,
+    -380.11766273,
+    -53.67939404,
+    -380.11766273
+   ],
+   [
+    298.6504707,
+    -237.76715724,
+    380.5,
+    -237.76715724
+   ],
+   [
+    -53.67939404,
+    381.11766273,
+    298.6504707,
+    238.76715724
+   ],
+   [
+    -32.70142481,
+    433.03995859,
+    -53.67939404,
+    381.11766273
+   ],
+   [
+    319.62843993,
+    290.68945309,
+    298.6504707,
+    238.76715724
+   ],
+   [
+    -199.5,
+    381.11766273,
+    -53.67939404,
+    381.11766273
+   ],
+   [
+    298.6504707,
+    238.76715724,
+    380.5,
+    238.76715724
+   ]
+  ]
+ },
+ {
+  "name": "红队场14·单脊回库逆流(单一脊梁+落地脱离未入SIPP+出库/回库同线对冲)",
+  "type": "runway",
+  "touchdownX": 320.5,
+  "touchdownY": 1.0,
+  "touchdownZ": 0.5,
+  "headingYaw": 90.0,
+  "runwayLength": 340.0,
+  "holdAltitude": 60.0,
+  "straightLength": 380.0,
+  "patternWidth": 220.0,
+  "turnSide": 1,
+  "takeoffStartX": 0.5,
+  "takeoffStartZ": 0.5,
+  "takeoffYaw": -90.0,
+  "runways": [
+   {
+    "id": "RW-N",
+    "heavyAllowed": true,
+    "bidirectionalTakeoff": false,
+    "touchdownX": 360.5,
+    "touchdownY": 1.0,
+    "touchdownZ": -249.5,
+    "headingYaw": 90.0,
+    "runwayLength": 380.0,
+    "holdAltitude": 60.0,
+    "straightLength": 380.0,
+    "patternWidth": 220.0,
+    "turnSide": -1,
+    "takeoffStartX": 0.5,
+    "takeoffStartZ": -249.5,
+    "takeoffYaw": -90.0,
+    "minX": -15.0,
+    "maxX": 395.0,
+    "minZ": -262.0,
+    "maxZ": -238.0
+   },
+   {
+    "id": "RW-S",
+    "heavyAllowed": true,
+    "bidirectionalTakeoff": false,
+    "touchdownX": 320.5,
+    "touchdownY": 1.0,
+    "touchdownZ": 0.5,
+    "headingYaw": 90.0,
+    "runwayLength": 340.0,
+    "holdAltitude": 60.0,
+    "straightLength": 380.0,
+    "patternWidth": 220.0,
+    "turnSide": 1,
+    "takeoffStartX": 0.5,
+    "takeoffStartZ": 0.5,
+    "takeoffYaw": -90.0,
+    "minX": -15.0,
+    "maxX": 355.0,
+    "minZ": -12.0,
+    "maxZ": 12.0
+   }
+  ],
+  "hangars": [
+   {
+    "id": "PA-01",
+    "parkX": 24.5,
+    "parkZ": 184.5,
+    "entryX": 24.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PA-02",
+    "parkX": 52.5,
+    "parkZ": 184.5,
+    "entryX": 52.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PA-03",
+    "parkX": 80.5,
+    "parkZ": 184.5,
+    "entryX": 80.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PA-04",
+    "parkX": 108.5,
+    "parkZ": 184.5,
+    "entryX": 108.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PA-05",
+    "parkX": 136.5,
+    "parkZ": 184.5,
+    "entryX": 136.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PA-06",
+    "parkX": 164.5,
+    "parkZ": 184.5,
+    "entryX": 164.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PA-07",
+    "parkX": 192.5,
+    "parkZ": 184.5,
+    "entryX": 192.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PA-08",
+    "parkX": 220.5,
+    "parkZ": 184.5,
+    "entryX": 220.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PA-09",
+    "parkX": 248.5,
+    "parkZ": 184.5,
+    "entryX": 248.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PA-10",
+    "parkX": 276.5,
+    "parkZ": 184.5,
+    "entryX": 276.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PA-11",
+    "parkX": 304.5,
+    "parkZ": 184.5,
+    "entryX": 304.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PA-12",
+    "parkX": 332.5,
+    "parkZ": 184.5,
+    "entryX": 332.5,
+    "entryZ": 150.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PH-01",
+    "parkX": 30.5,
+    "parkZ": -143.5,
+    "entryX": 30.5,
+    "entryZ": -109.5,
+    "size": "heavy",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   },
+   {
+    "id": "PH-02",
+    "parkX": 66.5,
+    "parkZ": -143.5,
+    "entryX": 66.5,
+    "entryZ": -109.5,
+    "size": "heavy",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   },
+   {
+    "id": "PH-03",
+    "parkX": 102.5,
+    "parkZ": -143.5,
+    "entryX": 102.5,
+    "entryZ": -109.5,
+    "size": "heavy",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   },
+   {
+    "id": "PH-04",
+    "parkX": 138.5,
+    "parkZ": -143.5,
+    "entryX": 138.5,
+    "entryZ": -109.5,
+    "size": "heavy",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   }
+  ],
+  "customTaxiwaySegments": [
+   [
+    0.5,
+    -249.5,
+    0.5,
+    150.5
+   ],
+   [
+    180.5,
+    0.5,
+    140.5,
+    35.5
+   ],
+   [
+    140.5,
+    35.5,
+    0.5,
+    35.5
+   ],
+   [
+    180.5,
+    -249.5,
+    140.5,
+    -214.5
+   ],
+   [
+    140.5,
+    -214.5,
+    0.5,
+    -214.5
+   ],
+   [
+    0.5,
+    150.5,
+    340.5,
+    150.5
+   ],
+   [
+    0.5,
+    -109.5,
+    160.5,
+    -109.5
+   ]
+  ]
+ },
+ {
+  "name": "红队场15·深井优先级倒挂(14层深度串井+MAYDAY埋井底+外层轻机堵门)",
+  "type": "runway",
+  "touchdownX": 320.5,
+  "touchdownY": 1.0,
+  "touchdownZ": -79.5,
+  "headingYaw": 90.0,
+  "runwayLength": 340.0,
+  "holdAltitude": 60.0,
+  "straightLength": 380.0,
+  "patternWidth": 220.0,
+  "turnSide": 1,
+  "takeoffStartX": 0.5,
+  "takeoffStartZ": -79.5,
+  "takeoffYaw": -90.0,
+  "runways": [
+   {
+    "id": "RW-A",
+    "heavyAllowed": true,
+    "bidirectionalTakeoff": false,
+    "touchdownX": 320.5,
+    "touchdownY": 1.0,
+    "touchdownZ": -79.5,
+    "headingYaw": 90.0,
+    "runwayLength": 340.0,
+    "holdAltitude": 60.0,
+    "straightLength": 380.0,
+    "patternWidth": 220.0,
+    "turnSide": 1,
+    "takeoffStartX": 0.5,
+    "takeoffStartZ": -79.5,
+    "takeoffYaw": -90.0,
+    "minX": -15.0,
+    "maxX": 355.0,
+    "minZ": -92.0,
+    "maxZ": -68.0
+   },
+   {
+    "id": "RW-B",
+    "heavyAllowed": true,
+    "bidirectionalTakeoff": false,
+    "touchdownX": 360.5,
+    "touchdownY": 1.0,
+    "touchdownZ": -209.5,
+    "headingYaw": 90.0,
+    "runwayLength": 380.0,
+    "holdAltitude": 60.0,
+    "straightLength": 380.0,
+    "patternWidth": 220.0,
+    "turnSide": -1,
+    "takeoffStartX": 0.5,
+    "takeoffStartZ": -209.5,
+    "takeoffYaw": -90.0,
+    "minX": -15.0,
+    "maxX": 395.0,
+    "minZ": -222.0,
+    "maxZ": -198.0
+   }
+  ],
+  "hangars": [
+   {
+    "id": "PT-01",
+    "parkX": 40.5,
+    "parkZ": -33.5,
+    "entryX": 40.5,
+    "entryZ": 0.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   },
+   {
+    "id": "PT-02",
+    "parkX": 70.5,
+    "parkZ": -33.5,
+    "entryX": 70.5,
+    "entryZ": 0.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   },
+   {
+    "id": "PT-03",
+    "parkX": 100.5,
+    "parkZ": -33.5,
+    "entryX": 100.5,
+    "entryZ": 0.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   },
+   {
+    "id": "PT-04",
+    "parkX": 130.5,
+    "parkZ": -33.5,
+    "entryX": 130.5,
+    "entryZ": 0.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   },
+   {
+    "id": "PT-05",
+    "parkX": 160.5,
+    "parkZ": -33.5,
+    "entryX": 160.5,
+    "entryZ": 0.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   },
+   {
+    "id": "PT-06",
+    "parkX": 190.5,
+    "parkZ": -33.5,
+    "entryX": 190.5,
+    "entryZ": 0.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   },
+   {
+    "id": "PT-07",
+    "parkX": 220.5,
+    "parkZ": -33.5,
+    "entryX": 220.5,
+    "entryZ": 0.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   },
+   {
+    "id": "PT-08",
+    "parkX": 250.5,
+    "parkZ": -33.5,
+    "entryX": 250.5,
+    "entryZ": 0.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 0.0
+   },
+   {
+    "id": "PW-01",
+    "parkX": 354.5,
+    "parkZ": 40.5,
+    "entryX": 320.5,
+    "entryZ": 40.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 90.0
+   },
+   {
+    "id": "PW-02",
+    "parkX": 354.5,
+    "parkZ": 80.5,
+    "entryX": 320.5,
+    "entryZ": 80.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 90.0
+   },
+   {
+    "id": "PW-03",
+    "parkX": 354.5,
+    "parkZ": 120.5,
+    "entryX": 320.5,
+    "entryZ": 120.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 90.0
+   },
+   {
+    "id": "PW-04",
+    "parkX": 354.5,
+    "parkZ": 160.5,
+    "entryX": 320.5,
+    "entryZ": 160.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 90.0
+   },
+   {
+    "id": "PW-05",
+    "parkX": 354.5,
+    "parkZ": 200.5,
+    "entryX": 320.5,
+    "entryZ": 200.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 90.0
+   },
+   {
+    "id": "PH-01",
+    "parkX": 358.5,
+    "parkZ": 240.5,
+    "entryX": 320.5,
+    "entryZ": 240.5,
+    "size": "heavy",
+    "preferredRunway": "RW-B",
+    "exitYaw": 90.0
+   },
+   {
+    "id": "PM-01",
+    "parkX": 394.5,
+    "parkZ": 294.5,
+    "entryX": 394.5,
+    "entryZ": 260.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   },
+   {
+    "id": "PM-02",
+    "parkX": 250.5,
+    "parkZ": 294.5,
+    "entryX": 250.5,
+    "entryZ": 260.5,
+    "size": "standard",
+    "preferredRunway": null,
+    "exitYaw": 180.0
+   }
+  ],
+  "customTaxiwaySegments": [
+   [
+    0.5,
+    -209.5,
+    0.5,
+    0.5
+   ],
+   [
+    0.5,
+    0.5,
+    -69.5,
+    0.5
+   ],
+   [
+    -69.5,
+    0.5,
+    -69.5,
+    -79.5
+   ],
+   [
+    -69.5,
+    -79.5,
+    0.5,
+    -79.5
+   ],
+   [
+    0.5,
+    0.5,
+    320.5,
+    0.5
+   ],
+   [
+    320.5,
+    0.5,
+    320.5,
+    260.5
+   ],
+   [
+    320.5,
+    260.5,
+    430.5,
+    260.5
+   ],
+   [
+    320.5,
+    260.5,
+    210.5,
+    260.5
+   ],
+   [
+    0.5,
+    -119.5,
+    340.5,
+    -119.5
+   ],
+   [
+    340.5,
+    -79.5,
+    340.5,
+    -119.5
+   ],
+   [
+    0.5,
+    -209.5,
+    0.5,
+    -249.5
+   ],
+   [
+    0.5,
+    -249.5,
+    440.5,
+    -249.5
+   ],
+   [
+    380.5,
+    -209.5,
+    380.5,
+    -249.5
+   ],
+   [
+    440.5,
+    -249.5,
+    440.5,
+    -119.5
+   ],
+   [
+    340.5,
+    -119.5,
+    440.5,
+    -119.5
+   ]
+  ]
+ }
+]

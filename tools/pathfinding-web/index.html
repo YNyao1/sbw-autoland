@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SBW AutoLand · 2D 寻路与多跑道调度测试台</title>
+<style>
+  :root {
+    --bg: #0b1018;
+    --panel: #121926;
+    --panel2: #182233;
+    --border: #263449;
+    --text: #e6eef8;
+    --muted: #8ea1bc;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a855f7;
+    --cyan: #06b6d4;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 52px 1fr 56px;
+    grid-template-columns: 1fr 370px;
+    height: 100vh; width: 100vw;
+  }
+  header {
+    grid-column: 1 / 3;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 14px;
+  }
+  .brand {
+    font-weight: 700; font-size: 14px; letter-spacing: .3px;
+    color: var(--accent); white-space: nowrap;
+  }
+  select, button, input[type="number"] {
+    background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 10px; font-size: 12.5px; outline: none;
+  }
+  select:hover, button:hover { border-color: var(--accent); }
+  button { cursor: pointer; transition: .12s; white-space: nowrap; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
+  button.primary {
+    background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600;
+  }
+  button.primary:hover { background: #0369a1; }
+  button.active {
+    background: #1d4ed8; border-color: #60a5fa; color: #fff; font-weight: 600;
+  }
+  button.warn { border-color: var(--amber); color: #fcd34d; }
+  button.danger { border-color: var(--red); color: #fca5a5; }
+  .seg {
+    display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden;
+  }
+  .seg button { border: none; border-radius: 0; padding: 5px 11px; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .spacer { flex: 1; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 7px; border-radius: 999px; font-size: 11px;
+    background: var(--panel2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .badge.ok { border-color: #166534; color: #86efac; background: #052e16; }
+  .badge.err { border-color: #991b1b; color: #fca5a5; background: #450a0a; }
+  .badge.warn { border-color: #92400e; color: #fde68a; background: #451a03; }
+
+  .canvas-wrap {
+    position: relative; background: #070b11; overflow: hidden;
+    user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .hud-top-left {
+    position: absolute; top: 10px; left: 10px;
+    display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+    max-width: 440px;
+  }
+  .hud-toggle {
+    pointer-events: auto; align-self: flex-start;
+    background: rgba(18, 25, 38, 0.9); border: 1px solid var(--border);
+    color: var(--text); border-radius: 7px; padding: 4px 10px;
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+  .hud-toggle:hover { border-color: var(--accent); color: var(--accent); }
+  .hud-body { display: flex; flex-direction: column; gap: 6px; }
+  .hud-top-left.collapsed .hud-body { display: none; }
+  .legend.collapsed .leg-items { display: none; }
+  .hud-card {
+    background: rgba(18, 25, 38, 0.88);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 10px; font-size: 12px; backdrop-filter: blur(6px);
+    pointer-events: auto;
+  }
+  .legend {
+    position: absolute; bottom: 10px; left: 10px;
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    background: rgba(18, 25, 38, 0.88); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 11.5px; color: var(--muted);
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 12px; height: 4px; border-radius: 2px; display: inline-block; }
+  .tooltip {
+    position: absolute; pointer-events: none; z-index: 20;
+    background: rgba(11, 16, 24, 0.95); border: 1px solid var(--accent);
+    border-radius: 6px; padding: 6px 9px; font-size: 11.5px; line-height: 1.45;
+    max-width: 280px; display: none; box-shadow: 0 8px 24px rgba(0,0,0,.45);
+  }
+
+  aside {
+    background: var(--panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .side-scroll {
+    flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .section {
+    background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px;
+  }
+  .section h3 {
+    margin: 0 0 8px 0; font-size: 12.5px; font-weight: 700;
+    color: #cbd5e1; display: flex; justify-content: space-between; align-items: center;
+  }
+  .kv-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12px;
+  }
+  .kv { background: rgba(11, 16, 24, .5); padding: 5px 8px; border-radius: 5px; }
+  .kv .k { color: var(--muted); font-size: 11px; }
+  .kv .v { font-weight: 600; margin-top: 1px; }
+  .hint { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .stand-chips {
+    display: flex; flex-wrap: wrap; gap: 4px; max-height: 150px; overflow-y: auto;
+    margin-top: 6px;
+  }
+  .chip {
+    font-size: 11px; padding: 3px 7px; border-radius: 5px;
+    border: 1px solid var(--border); background: #0f172a; color: var(--muted);
+    cursor: pointer; user-select: none;
+  }
+  .chip.selected { background: #0c4a6e; border-color: var(--accent); color: #fff; font-weight: 600; }
+  .chip.heavy { border-left: 3px solid #60a5fa; }
+  .chip.bad { border-color: var(--red); color: #fca5a5; }
+  .list { display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow-y: auto; }
+  .list-item {
+    background: rgba(11,16,24,.6); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 8px; font-size: 11.5px; cursor: pointer;
+  }
+  .list-item:hover { border-color: var(--accent); }
+  .list-item.err { border-left: 3px solid var(--red); }
+  .list-item.warn { border-left: 3px solid var(--amber); }
+  .list-item.sel { border-color: var(--accent); background: #0c2640; }
+
+  footer {
+    grid-column: 1 / 3;
+    background: var(--panel); border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px; padding: 0 14px;
+  }
+  input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--muted); }
+  .checks label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .mono { font-family: Consolas, "JetBrains Mono", monospace; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <span class="brand">✈ SBW AutoLand · 2D 寻路测试台</span>
+    <select id="airportSelect" style="min-width: 260px;"></select>
+    <div class="seg">
+      <button id="modeRouteBtn" class="active">单机寻路调试</button>
+      <button id="modeSimBtn">多机波次 20Hz 仿真</button>
+    </div>
+    <button id="extremeBtn" title="切换标准/极限放行模式">调度: 标准</button>
+    <button id="resetViewBtn">居中视角</button>
+    <button id="reloadBtn" title="重新从 Java / 存档 JSON 加载机场">重载数据</button>
+    <div class="spacer"></div>
+    <span id="statusBadge" class="badge">就绪</span>
+  </header>
+
+  <div class="canvas-wrap" id="canvasWrap">
+    <canvas id="mapCanvas"></canvas>
+    <div class="hud-top-left" id="hudTopLeft">
+      <button class="hud-toggle" id="hudToggleBtn">▾ 收起图层与信息</button>
+      <div class="hud-body">
+        <div class="hud-card" id="airportSummaryCard" style="max-width: 440px;">加载中...</div>
+        <div class="hud-card checks">
+          <label><input type="checkbox" id="chkLabels" checked> 机位/跑道标号</label>
+          <label><input type="checkbox" id="chkNodes" checked> 节点/交点</label>
+          <label><input type="checkbox" id="chkCorridors" checked> 单向走廊</label>
+          <label><input type="checkbox" id="chkCross" checked> 横穿跑道</label>
+          <label><input type="checkbox" id="chkAllRoutes"> 全部规划路线</label>
+          <label><input type="checkbox" id="chkRadar" checked> 雷达扇区</label>
+          <label><input type="checkbox" id="chkRings" checked> 五边等待环</label>
+        </div>
+      </div>
+    </div>
+    <div class="legend" id="legendBox">
+      <button id="legendToggleBtn" style="padding:1px 6px;font-size:11px;">▾ 图例</button>
+      <span class="leg-items" style="display:inline-flex;flex-wrap:wrap;gap:10px;align-items:center;">
+        <span class="leg-item"><span class="swatch" style="background:#64748b"></span>普通滑行道</span>
+        <span class="leg-item"><span class="swatch" style="background:#f59e0b"></span>单向走廊</span>
+        <span class="leg-item"><span class="swatch" style="background:#ef4444"></span>横穿跑道</span>
+        <span class="leg-item"><span class="swatch" style="background:#06b6d4"></span>返程外绕环路</span>
+        <span class="leg-item"><span class="swatch" style="background:#22c55e"></span>起飞滑行</span>
+        <span class="leg-item"><span class="swatch" style="background:#c084fc"></span>五边盘旋</span>
+        <span class="leg-item"><span class="swatch" style="background:#f472b6"></span>五边进近/落地</span>
+        <span class="leg-item"><span class="swatch" style="background:#2dd4bf"></span>落地回库滑行</span>
+      </span>
+    </div>
+    <div class="tooltip" id="tooltip"></div>
+  </div>
+
+  <aside>
+    <div class="side-scroll">
+      <!-- Topology health -->
+      <div class="section">
+        <h3><span>拓扑健康透视</span><span id="topoBadge" class="badge">-</span></h3>
+        <div class="kv-grid" id="topoStats"></div>
+        <div id="disconnectedBox" style="margin-top:6px;"></div>
+      </div>
+
+      <!-- Mode A: Single Route -->
+      <div class="section" id="routePanel">
+        <h3><span>单机寻路调试 (真实 TaxiwayGraph)</span><button id="clearRouteBtn" style="padding:2px 7px;font-size:11px;">清空</button></h3>
+        <div class="hint">
+          • 左键点画布/机位设 <b>起点</b>，再点跑道端/位置设 <b>终点</b><br/>
+          • <b>Shift + 点击</b> 任意滑行道边 = 切换「占用 (×5权重)」<br/>
+          • <b>Alt + 点击</b> 任意滑行道边 = 切换「封路 (禁行)」
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <select id="quickFromStand" style="flex:1;"></select>
+          <select id="quickToRunway" style="flex:1;"></select>
+          <button id="quickRouteBtn" class="primary">算路</button>
+        </div>
+        <div class="row" style="margin-top:6px;">
+          <label class="hint" style="display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" id="chkIgnoreDir"> 忽略方向偏好 (ignoreDirection)
+          </label>
+          <button id="clearBlockedBtn" style="padding:2px 7px;font-size:11px;margin-left:auto;">清空占用/封路</button>
+        </div>
+        <div id="routeResult" style="margin-top:8px;" class="hint">尚未计算路径</div>
+      </div>
+
+      <!-- Mode B: Multi-plane Wave Sim -->
+      <div class="section" id="simPanel" style="display:none;">
+        <h3><span>多机波次 20Hz 真实仿真</span><span id="simStandCount" class="badge">起飞0 / 降落0</span></h3>
+        <div class="seg" style="width:100%;margin-bottom:8px;" id="simModeSeg">
+          <button id="presetDepOnlyBtn" class="active" style="flex:1;">🛫 仅起飞</button>
+          <button id="presetLandOnlyBtn" style="flex:1;">🛬 仅降落</button>
+          <button id="presetMixedBtn" style="flex:1;">🛫🛬 起降混合</button>
+        </div>
+        <div id="depConfigBox">
+          <div class="hint" style="margin-bottom:4px;"><b>🛫 起飞机位：</b></div>
+          <div class="row">
+            <button id="selAllBtn">全选</button>
+            <button id="selLightBtn">仅轻型</button>
+            <button id="selHeavyBtn">仅重型</button>
+            <button id="selRandBtn">随机6架</button>
+            <button id="selNoneBtn">清空</button>
+          </div>
+          <div class="stand-chips" id="standChips"></div>
+        </div>
+        <div id="landConfigBox" style="display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">
+          <div class="row">
+            <span class="hint"><b>🛬 降落架数:</b></span>
+            <input type="number" id="landingCountInput" value="8" min="0" max="30" style="width:58px;" />
+            <button class="land-q" data-n="4" style="padding:3px 7px;">4</button>
+            <button class="land-q" data-n="8" style="padding:3px 7px;">8</button>
+            <button class="land-q" data-n="12" style="padding:3px 7px;">12</button>
+            <button class="land-q" data-n="20" style="padding:3px 7px;">20</button>
+          </div>
+          <div class="row" style="margin-top:6px;">
+            <span class="hint">其中 ⚠ MAYDAY:</span>
+            <input type="number" id="landingMaydayInput" value="0" min="0" max="5" style="width:54px;" />
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <span class="hint">时长(s)</span>
+          <input type="number" id="maxSimSecInput" value="900" min="60" max="1200" style="width:68px;" />
+          <button id="runSimBtn" class="primary" style="flex:1;">▶ 运行真实 20Hz 仿真</button>
+        </div>
+      </div>
+
+      <!-- Sim Events / Diagnostics -->
+      <div class="section" id="simEventsSection" style="display:none;">
+        <h3><span>冲突 / 死锁 / 异常事件</span><span id="eventCountBadge" class="badge">0</span></h3>
+        <div class="list" id="eventsList"><div class="hint">运行仿真后显示诊断结果</div></div>
+      </div>
+
+      <!-- Sim Assignments -->
+      <div class="section" id="simAssignSection" style="display:none;">
+        <h3><span>波次分配与实时状态</span><span id="makespanBadge" class="badge">-</span></h3>
+        <div class="list" id="assignList"></div>
+      </div>
+    </div>
+  </aside>
+
+  <footer>
+    <button id="playBtn" class="primary">▶ 播放仿真</button>
+    <button id="stepBackBtn" disabled>◀</button>
+    <button id="stepFwdBtn" disabled>▶</button>
+    <span class="mono" id="timeLabel" style="min-width:92px;font-size:12.5px;">0.0s / 0.0s</span>
+    <input type="range" id="timeSlider" min="0" max="0" value="0" disabled />
+    <span class="hint">倍速:</span>
+    <div class="seg" id="speedSeg">
+      <button data-spd="1">1x</button>
+      <button data-spd="3">3x</button>
+      <button data-spd="8" class="active">8x</button>
+      <button data-spd="20">20x</button>
+    </div>
+    <span class="mono hint" id="coordLabel" style="min-width:155px;text-align:right;">X: -, Z: -</span>
+  </footer>
+</div>
+
+<script>
+const state = {
+  airports: [],
+  airport: null,
+  mode: 'route', // 'route' | 'sim'
+  extremeMode: false,
+  // Camera: world (x, z) -> screen (sx, sy)
+  cam: { cx: 0, cz: 0, scale: 1.5 },
+  dragging: false,
+  dragMoved: false,
+  dragStart: { x: 0, y: 0, cx: 0, cz: 0 },
+  hoverWorld: null,
+  hoverEdge: null,
+  hoverHangar: null,
+  // Route inspector
+  routeFrom: null, // {x, z, label, initDirX, initDirZ}
+  routeTo: null,   // {x, z, label, runway}
+  occupiedEdges: new Set(),
+  excludedEdges: new Set(),
+  routeResult: null,
+  // Wave simulation
+  simMode: 'dep', // 'dep' | 'land' | 'mixed'
+  selectedStands: new Set(),
+  simData: null,
+  simFrameIdx: 0,
+  playing: false,
+  speed: 8,
+  lastAnimTs: 0,
+  simAccSec: 0,
+  selectedPlaneId: null,
+  highlightEvent: null,
+};
+
+const canvas = document.getElementById('mapCanvas');
+const ctx = canvas.getContext('2d');
+const wrap = document.getElementById('canvasWrap');
+const tooltip = document.getElementById('tooltip');
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const r = wrap.getBoundingClientRect();
+  canvas.width = Math.max(1, Math.floor(r.width * dpr));
+  canvas.height = Math.max(1, Math.floor(r.height * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+window.addEventListener('resize', resizeCanvas);
+
+function worldToScreen(wx, wz) {
+  const r = wrap.getBoundingClientRect();
+  return {
+    x: (wx - state.cam.cx) * state.cam.scale + r.width / 2,
+    y: (wz - state.cam.cz) * state.cam.scale + r.height / 2,
+  };
+}
+function screenToWorld(sx, sy) {
+  const r = wrap.getBoundingClientRect();
+  return {
+    x: (sx - r.width / 2) / state.cam.scale + state.cam.cx,
+    z: (sy - r.height / 2) / state.cam.scale + state.cam.cz,
+  };
+}
+
+function fitCamera() {
+  const ap = state.airport;
+  if (!ap) return;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const push = (x, z) => {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  };
+  for (const r of ap.runways || []) {
+    push(r.minX, r.minZ); push(r.maxX, r.maxZ);
+    push(r.endA.x, r.endA.z); push(r.endB.x, r.endB.z);
+  }
+  for (const e of ap.edges || []) { push(e.ax, e.az); push(e.bx, e.bz); }
+  for (const h of ap.hangars || []) { push(h.parkX, h.parkZ); }
+  if (!Number.isFinite(minX)) return;
+  const r = wrap.getBoundingClientRect();
+  const w = Math.max(80, maxX - minX);
+  const h = Math.max(80, maxZ - minZ);
+  state.cam.cx = (minX + maxX) / 2;
+  state.cam.cz = (minZ + maxZ) / 2;
+  state.cam.scale = Math.min((r.width - 100) / w, (r.height - 100) / h);
+  draw();
+}
+
+function setStatus(text, kind = '') {
+  const el = document.getElementById('statusBadge');
+  el.textContent = text;
+  el.className = 'badge' + (kind ? ' ' + kind : '');
+}
+
+async function apiGet(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+async function apiPost(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function loadAirports(keepId = null) {
+  setStatus('加载机场列表...');
+  const data = await apiGet('/api/airports');
+  state.airports = data.airports || [];
+  const sel = document.getElementById('airportSelect');
+  sel.innerHTML = '';
+  for (const a of state.airports) {
+    const opt = document.createElement('option');
+    opt.value = a.id;
+    opt.textContent = `[${a.source}] ${a.name} (${a.runwayCount}跑道/${a.hangarCount}位)`;
+    sel.appendChild(opt);
+  }
+  if (keepId && state.airports.some(a => a.id === keepId)) {
+    sel.value = keepId;
+  } else if (state.airports.length > 0) {
+    sel.value = state.airports[0].id;
+  }
+  if (sel.value) await selectAirport(sel.value);
+}
+
+async function selectAirport(id) {
+  setStatus('解析拓扑...');
+  const ap = await apiGet('/api/airport?id=' + encodeURIComponent(id));
+  state.airport = ap;
+  state.routeFrom = null;
+  state.routeTo = null;
+  state.routeResult = null;
+  state.occupiedEdges.clear();
+  state.excludedEdges.clear();
+  state.simData = null;
+  state.simFrameIdx = 0;
+  state.playing = false;
+  state.selectedPlaneId = null;
+  state.highlightEvent = null;
+  state.selectedStands = new Set((ap.hangars || []).map(h => h.id));
+
+  updateAirportUI();
+  updatePlaybackControls();
+  fitCamera();
+  setStatus('就绪', 'ok');
+}
+
+function updateAirportUI() {
+  const ap = state.airport;
+  if (!ap) return;
+  document.getElementById('airportSummaryCard').innerHTML =
+    `<div style="font-weight:700;color:#fff;">${ap.name}</div>` +
+    `<div class="hint" style="margin-top:2px;">${ap.description || ''}</div>`;
+
+  const crossCount = (ap.edges || []).filter(e => e.crossesRunwayId).length;
+  const retCount = (ap.edges || []).filter(e => e.returnWeight > 0 && e.returnWeight < 1).length;
+  const disc = ap.disconnectedStands || [];
+  document.getElementById('topoStats').innerHTML = `
+    <div class="kv"><div class="k">跑道 / 机位</div><div class="v">${ap.runways.length} / ${ap.hangars.length}</div></div>
+    <div class="kv"><div class="k">滑行道边 / 节点</div><div class="v">${ap.edges.length} / ${ap.nodes.length}</div></div>
+    <div class="kv"><div class="k">单向走廊 / 横穿边</div><div class="v">${ap.corridors.length} / ${crossCount}</div></div>
+    <div class="kv"><div class="k">返程外绕边 / 断路位</div><div class="v">${retCount} / <span style="color:${disc.length?'#ef4444':'#22c55e'}">${disc.length}</span></div></div>
+  `;
+  const topoBadge = document.getElementById('topoBadge');
+  if (disc.length > 0) {
+    topoBadge.textContent = `发现 ${disc.length} 个孤岛机位`;
+    topoBadge.className = 'badge err';
+    document.getElementById('disconnectedBox').innerHTML =
+      `<div class="list-item err">断路机位: <b>${disc.join(', ')}</b></div>`;
+  } else {
+    topoBadge.textContent = '全连通';
+    topoBadge.className = 'badge ok';
+    document.getElementById('disconnectedBox').innerHTML = '';
+  }
+
+  // Quick route selectors
+  const qFrom = document.getElementById('quickFromStand');
+  qFrom.innerHTML = '';
+  for (const h of ap.hangars || []) {
+    const opt = document.createElement('option');
+    opt.value = h.id;
+    opt.textContent = `${h.id}${h.size === 'heavy' ? ' [重]' : ''}`;
+    qFrom.appendChild(opt);
+  }
+  const qTo = document.getElementById('quickToRunway');
+  qTo.innerHTML = '';
+  for (const r of ap.runways || []) {
+    const oA = document.createElement('option');
+    oA.value = r.id + '|A';
+    oA.textContent = `${r.id} · 端A (${Math.round(r.runwayLength)}m)`;
+    qTo.appendChild(oA);
+    if (r.bidirectional) {
+      const oB = document.createElement('option');
+      oB.value = r.id + '|B';
+      oB.textContent = `${r.id} · 端B (对端)`;
+      qTo.appendChild(oB);
+    }
+  }
+
+  renderStandChips();
+  document.getElementById('routeResult').innerHTML = '尚未计算路径';
+  document.getElementById('eventsList').innerHTML = '<div class="hint">运行仿真后显示诊断结果</div>';
+  document.getElementById('assignList').innerHTML = '';
+  document.getElementById('eventCountBadge').textContent = '0';
+  document.getElementById('eventCountBadge').className = 'badge';
+  document.getElementById('makespanBadge').textContent = '-';
+}
+
+function renderStandChips() {
+  const ap = state.airport;
+  const box = document.getElementById('standChips');
+  box.innerHTML = '';
+  for (const h of ap.hangars || []) {
+    const div = document.createElement('div');
+    div.className = 'chip'
+      + (state.selectedStands.has(h.id) ? ' selected' : '')
+      + (h.size === 'heavy' || h.role === 'HEAVY' ? ' heavy' : '')
+      + (!h.reachable ? ' bad' : '');
+    div.textContent = h.id;
+    div.title = `${h.id} (${h.role}) ${h.corridorId ? '走廊:' + h.corridorId : ''}`;
+    div.onclick = () => {
+      if (state.selectedStands.has(h.id)) state.selectedStands.delete(h.id);
+      else state.selectedStands.add(h.id);
+      renderStandChips();
+      draw();
+    };
+    box.appendChild(div);
+  }
+  updateSimCountBadge();
+}
+
+async function computeRoute() {
+  if (!state.airport || !state.routeFrom || !state.routeTo) return;
+  setStatus('正在算路...');
+  try {
+    const res = await apiPost('/api/route', {
+      airportId: state.airport.id,
+      fromX: state.routeFrom.x,
+      fromZ: state.routeFrom.z,
+      toX: state.routeTo.x,
+      toZ: state.routeTo.z,
+      targetRunway: state.routeTo.runway || null,
+      initDirX: state.routeFrom.initDirX || 0,
+      initDirZ: state.routeFrom.initDirZ || 0,
+      ignoreDirection: document.getElementById('chkIgnoreDir').checked,
+      occupiedEdgeIndices: Array.from(state.occupiedEdges),
+      excludedEdgeIndices: Array.from(state.excludedEdges),
+    });
+    state.routeResult = res;
+    renderRouteResult();
+    draw();
+    setStatus(res.found ? '算路成功' : '无可行路径', res.found ? 'ok' : 'err');
+  } catch (e) {
+    setStatus('算路失败', 'err');
+    document.getElementById('routeResult').innerHTML = `<span style="color:#fca5a5">${e.message}</span>`;
+  }
+}
+
+function renderRouteResult() {
+  const r = state.routeResult;
+  const el = document.getElementById('routeResult');
+  if (!r) { el.innerHTML = '尚未计算路径'; return; }
+  if (!r.found) {
+    el.innerHTML = `<div class="list-item err"><b>未找到可行路径！</b><br/>起点: ${state.routeFrom?.label || ''}<br/>终点: ${state.routeTo?.label || ''}</div>`;
+    return;
+  }
+  const crossTxt = r.crossedRunways.length ? `<span style="color:#fca5a5">${r.crossedRunways.join(', ')}</span>` : '无';
+  const corTxt = r.usedCorridors.length ? `<span style="color:#fcd34d">${r.usedCorridors.join(', ')}</span>` : '无';
+  el.innerHTML = `
+    <div class="kv-grid">
+      <div class="kv"><div class="k">总路程</div><div class="v">${r.totalLength.toFixed(1)} m</div></div>
+      <div class="kv"><div class="k">预计滑行</div><div class="v">${r.estimatedTaxiSec.toFixed(1)} s</div></div>
+      <div class="kv"><div class="k">节点 / 90°弯 / 急弯</div><div class="v">${r.path.length} / ${r.rightAngleTurns} / <span style="color:${r.sharpTurns?'#ef4444':'#22c55e'}">${r.sharpTurns}</span></div></div>
+      <div class="kv"><div class="k">占用 / 封路边</div><div class="v">${state.occupiedEdges.size} / ${state.excludedEdges.size}</div></div>
+    </div>
+    <div class="hint" style="margin-top:6px;">
+      • 途经走廊: ${corTxt} &nbsp;|&nbsp; 横穿跑道: ${crossTxt}
+    </div>
+  `;
+}
+
+function setSimMode(m) {
+  state.simMode = m;
+  document.getElementById('presetDepOnlyBtn').className = m === 'dep' ? 'active' : '';
+  document.getElementById('presetLandOnlyBtn').className = m === 'land' ? 'active' : '';
+  document.getElementById('presetMixedBtn').className = m === 'mixed' ? 'active' : '';
+  document.getElementById('depConfigBox').style.display = (m === 'land') ? 'none' : '';
+  document.getElementById('landConfigBox').style.display = (m === 'dep') ? 'none' : '';
+  if (m === 'dep') {
+    if (state.selectedStands.size === 0 && state.airport?.hangars) {
+      state.selectedStands = new Set(state.airport.hangars.map(h => h.id));
+    }
+  } else if (m === 'land') {
+    const inp = document.getElementById('landingCountInput');
+    if ((parseInt(inp.value || '0', 10) || 0) <= 0) inp.value = '8';
+  } else if (m === 'mixed') {
+    if (state.selectedStands.size === 0 && state.airport?.hangars) {
+      state.selectedStands = new Set(state.airport.hangars.slice(0, 6).map(h => h.id));
+    }
+    const inp = document.getElementById('landingCountInput');
+    if ((parseInt(inp.value || '0', 10) || 0) <= 0) inp.value = '6';
+    const md = document.getElementById('landingMaydayInput');
+    if ((parseInt(md.value || '0', 10) || 0) <= 0) md.value = '1';
+  }
+  renderStandChips();
+  draw();
+}
+
+function updateSimCountBadge() {
+  const depN = state.simMode === 'land' ? 0 : state.selectedStands.size;
+  const landN = state.simMode === 'dep' ? 0 : (parseInt(document.getElementById('landingCountInput')?.value || '0', 10) || 0);
+  document.getElementById('simStandCount').textContent = `起飞${depN} / 降落${landN}`;
+}
+
+async function runSimulation() {
+  if (!state.airport) return;
+  const standIds = state.simMode === 'land' ? [] : Array.from(state.selectedStands);
+  const rawLand = Math.max(0, Math.min(30, parseInt(document.getElementById('landingCountInput').value || '0', 10) || 0));
+  const landingCount = state.simMode === 'dep' ? 0 : rawLand;
+  const rawMd = Math.max(0, Math.min(landingCount, parseInt(document.getElementById('landingMaydayInput').value || '0', 10) || 0));
+  const landingMaydayCount = state.simMode === 'dep' ? 0 : rawMd;
+  if (standIds.length === 0 && landingCount === 0) {
+    setStatus(state.simMode === 'land' ? '请设置至少 1 架降落飞机' : '请至少选 1 个起飞机位', 'warn');
+    return;
+  }
+  setStatus('正在跑 20Hz 真实仿真...');
+  state.playing = false;
+  try {
+    const maxSec = parseInt(document.getElementById('maxSimSecInput').value || '600', 10);
+    const data = await apiPost('/api/simulate', {
+      airportId: state.airport.id,
+      standIds,
+      landingCount,
+      landingMaydayCount,
+      extremeMode: state.extremeMode,
+      maxSimSeconds: maxSec,
+    });
+    state.simData = data;
+    state.simFrameIdx = 0;
+    state.simAccSec = 0;
+    state.highlightEvent = null;
+    state.selectedPlaneId = null;
+    renderSimPanels();
+    updatePlaybackControls();
+    state.playing = true;
+    state.lastAnimTs = performance.now();
+    const hasErr = (data.events || []).length > 0 || (data.unroutable || []).length > 0;
+    setStatus(
+      hasErr ? `仿真完成 · 发现 ${data.events.length} 个异常` : `仿真完成 · 全部 ${data.completedCount}/${data.totalRequested} 架安全完工`,
+      hasErr ? 'warn' : 'ok'
+    );
+    draw();
+  } catch (e) {
+    setStatus('仿真出错', 'err');
+    alert(e.message);
+  }
+}
+
+function renderSimPanels() {
+  const d = state.simData;
+  if (!d) return;
+  const evList = document.getElementById('eventsList');
+  const evBadge = document.getElementById('eventCountBadge');
+  const events = d.events || [];
+  evBadge.textContent = String(events.length);
+  evBadge.className = 'badge ' + (events.length ? 'err' : 'ok');
+
+  if (events.length === 0 && (d.unroutable || []).length === 0) {
+    evList.innerHTML = `<div class="list-item" style="border-left:3px solid #22c55e;">✅ 零碰撞、零死锁、零超时！全部 ${d.completedCount} 架顺利起飞。</div>`;
+  } else {
+    evList.innerHTML = '';
+    if (d.unroutable && d.unroutable.length) {
+      const u = document.createElement('div');
+      u.className = 'list-item err';
+      u.innerHTML = `<b>[不可达机位]</b> ${d.unroutable.join(', ')}`;
+      evList.appendChild(u);
+    }
+    for (const ev of events) {
+      const div = document.createElement('div');
+      div.className = 'list-item ' + (ev.type === 'COLLISION' ? 'err' : 'warn');
+      div.innerHTML = `<div><b>[${ev.type}] t=${ev.time.toFixed(1)}s</b></div><div>${ev.message}</div>`;
+      div.onclick = () => {
+        state.playing = false;
+        state.highlightEvent = ev;
+        const idx = d.frames.findIndex(f => f.t >= ev.time);
+        state.simFrameIdx = idx >= 0 ? idx : d.frames.length - 1;
+        state.cam.cx = ev.x;
+        state.cam.cz = ev.z;
+        if (state.cam.scale < 2.2) state.cam.scale = 2.5;
+        updatePlaybackControls();
+        draw();
+      };
+      evList.appendChild(div);
+    }
+  }
+
+  document.getElementById('makespanBadge').textContent = `总耗时 ${d.actualMakespanSec}s (${d.completedCount}/${d.totalRequested})`;
+  renderAssignList();
+}
+
+function renderAssignList() {
+  const d = state.simData;
+  if (!d) return;
+  const frame = d.frames[state.simFrameIdx] || { planes: [] };
+  const liveById = new Map(frame.planes.map(p => [p.id, p]));
+  const box = document.getElementById('assignList');
+  box.innerHTML = '';
+  for (const a of d.assignments || []) {
+    const live = liveById.get(a.planeId);
+    const st = live ? live.state : '-';
+    const reason = live && live.waitReason ? ` · ${live.waitReason}` : '';
+    const div = document.createElement('div');
+    div.className = 'list-item' + (state.selectedPlaneId === a.planeId ? ' sel' : '');
+    const icon = a.kind === 'LANDING' ? '🛬 ' : '🛫 ';
+    const mdTag = a.mayday ? ' <span style="color:#ef4444">[MAYDAY]</span>' : '';
+    const subInfo = a.kind === 'LANDING'
+      ? `回库滑行 ${a.plannedTaxiSec.toFixed(1)}s · 五边环 R${a.ringLayer ?? 0}#${a.ringSlot ?? 0}${reason}`
+      : `预计滑行 ${a.plannedTaxiSec.toFixed(1)}s · 延迟 ${(a.launchDelayTicks/20).toFixed(1)}s${reason}`;
+    div.innerHTML =
+      `<div style="display:flex;justify-content:space-between;">` +
+      `<b>${icon}${a.standId}${a.heavy ? ' [重]' : ''}${mdTag} → ${a.runwayId}:${a.end}</b>` +
+      `<span class="mono" style="color:${stateColor(st)}">${st}</span></div>` +
+      `<div class="hint">${subInfo}</div>`;
+    div.onclick = () => {
+      state.selectedPlaneId = (state.selectedPlaneId === a.planeId) ? null : a.planeId;
+      renderAssignList();
+      draw();
+    };
+    box.appendChild(div);
+  }
+}
+
+function stateColor(st) {
+  switch (st) {
+    case 'TAXI': return '#22c55e';
+    case 'TAXI_IN': return '#2dd4bf';
+    case 'PRE_POSITION': return '#06b6d4';
+    case 'TAKEOFF': return '#38bdf8';
+    case 'HOLDING': return '#c084fc';
+    case 'FINAL':
+    case 'ROLLOUT': return '#f472b6';
+    case 'DONE': return '#94a3b8';
+    case 'WAIT_SIPP':
+    case 'WAIT_LOCK':
+    case 'WAIT_RADAR':
+    case 'WAIT_RUNWAY': return '#f59e0b';
+    case 'DEADLOCK': return '#ef4444';
+    default: return '#64748b';
+  }
+}
+
+function updatePlaybackControls() {
+  const hasSim = !!(state.simData && state.simData.frames && state.simData.frames.length > 0);
+  const slider = document.getElementById('timeSlider');
+  document.getElementById('playBtn').disabled = !state.airport;
+  document.getElementById('stepBackBtn').disabled = !hasSim;
+  document.getElementById('stepFwdBtn').disabled = !hasSim;
+  slider.disabled = !hasSim;
+  document.getElementById('playBtn').textContent = !hasSim
+    ? '▶ 播放仿真'
+    : (state.playing ? '⏸ 暂停' : '▶ 播放');
+  if (!hasSim) {
+    slider.max = 0; slider.value = 0;
+    document.getElementById('timeLabel').textContent = '0.0s / 0.0s';
+    return;
+  }
+  const frames = state.simData.frames;
+  slider.max = frames.length - 1;
+  slider.value = state.simFrameIdx;
+  const curT = frames[state.simFrameIdx]?.t || 0;
+  const maxT = frames[frames.length - 1]?.t || 0;
+  document.getElementById('timeLabel').textContent = `${curT.toFixed(1)}s / ${maxT.toFixed(1)}s`;
+}
+
+// ---------- Canvas Rendering ----------
+function drawArrow(x1, y1, x2, y2, color, size = 7) {
+  const ang = Math.atan2(y2 - y1, x2 - x1);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - size * Math.cos(ang - 0.42), y2 - size * Math.sin(ang - 0.42));
+  ctx.lineTo(x2 - size * Math.cos(ang + 0.42), y2 - size * Math.sin(ang + 0.42));
+  ctx.closePath();
+  ctx.fill();
+}
+
+function draw() {
+  const r = wrap.getBoundingClientRect();
+  ctx.clearRect(0, 0, r.width, r.height);
+  const ap = state.airport;
+  if (!ap) return;
+
+  const showLabels = document.getElementById('chkLabels').checked;
+  const showNodes = document.getElementById('chkNodes').checked;
+  const showCorridors = document.getElementById('chkCorridors').checked;
+  const showCross = document.getElementById('chkCross').checked;
+  const showAllRoutes = document.getElementById('chkAllRoutes').checked;
+  const showRadar = document.getElementById('chkRadar').checked;
+
+  // Grid
+  const step = state.cam.scale > 2.2 ? 20 : (state.cam.scale > 0.8 ? 50 : 100);
+  const tl = screenToWorld(0, 0), br = screenToWorld(r.width, r.height);
+  ctx.strokeStyle = 'rgba(51, 65, 85, 0.25)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = Math.floor(tl.x / step) * step; gx <= br.x; gx += step) {
+    const p = worldToScreen(gx, 0);
+    ctx.moveTo(p.x, 0); ctx.lineTo(p.x, r.height);
+  }
+  for (let gz = Math.floor(tl.z / step) * step; gz <= br.z; gz += step) {
+    const p = worldToScreen(0, gz);
+    ctx.moveTo(0, p.y); ctx.lineTo(r.width, p.y);
+  }
+  ctx.stroke();
+
+  // 1. Runways
+  const groupColors = ['#1e3a5f', '#3b2454', '#1f4438', '#4c2c1e'];
+  for (const rw of ap.runways || []) {
+    const pA = worldToScreen(rw.endA.x, rw.endA.z);
+    const pB = worldToScreen(rw.endB.x, rw.endB.z);
+    const dx = pB.x - pA.x, dy = pB.y - pA.y;
+    const len = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx);
+    const rwW = Math.max(12, 24 * state.cam.scale);
+
+    ctx.save();
+    ctx.translate(pA.x, pA.y);
+    ctx.rotate(ang);
+    ctx.fillStyle = groupColors[(rw.conflictGroupId || 0) % groupColors.length];
+    ctx.globalAlpha = 0.72;
+    ctx.fillRect(-10 * state.cam.scale, -rwW / 2, len + 20 * state.cam.scale, rwW);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = rw.heavyAllowed ? '#38bdf8' : '#94a3b8';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-10 * state.cam.scale, -rwW / 2, len + 20 * state.cam.scale, rwW);
+    // Centerline dashed
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = 'rgba(226,232,240,0.45)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(len, 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // End markers A / B
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(pA.x, pA.y, 4.5, 0, Math.PI * 2); ctx.fill();
+    if (rw.bidirectional) {
+      ctx.fillStyle = '#06b6d4';
+      ctx.beginPath(); ctx.arc(pB.x, pB.y, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+    if (showLabels) {
+      const mx = (pA.x + pB.x) / 2, my = (pA.y + pB.y) / 2;
+      ctx.font = 'bold 11.5px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#e0f2fe';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${rw.id} (${Math.round(rw.runwayLength)}m${rw.heavyAllowed ? ' 重' : ' 轻'}${rw.backtrackOnly ? ' 盲端' : ''})`, mx, my - rwW / 2 - 5);
+      ctx.font = '10px Consolas, monospace';
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillText('A', pA.x, pA.y - 7);
+      if (rw.bidirectional) ctx.fillText('B', pB.x, pB.y - 7);
+    }
+  }
+
+  // 2. Taxiway Edges
+  for (const e of ap.edges || []) {
+    const a = worldToScreen(e.ax, e.az);
+    const b = worldToScreen(e.bx, e.bz);
+    let color = '#64748b';
+    let width = e.standId ? 1.8 : 2.6;
+    let dash = [];
+    if (e.runway) {
+      color = 'rgba(56, 189, 248, 0.35)';
+      width = 1.5;
+    } else if (state.excludedEdges.has(e.index)) {
+      color = '#ef4444';
+      width = 4;
+      dash = [5, 4];
+    } else if (state.occupiedEdges.has(e.index)) {
+      color = '#a855f7';
+      width = 4;
+    } else if (showCross && e.crossesRunwayId) {
+      color = '#ef4444';
+      width = 3.2;
+      dash = [6, 4];
+    } else if (showCorridors && e.corridorId) {
+      color = '#f59e0b';
+      width = 3.0;
+    } else if (e.returnWeight > 0 && e.returnWeight < 1) {
+      color = '#06b6d4';
+      width = 2.8;
+    } else if (e.standId) {
+      color = '#475569';
+    }
+    if (state.hoverEdge && state.hoverEdge.index === e.index) {
+      width += 2.2;
+      color = '#ffffff';
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // 3. Nodes
+  if (showNodes) {
+    for (const n of ap.nodes || []) {
+      const p = worldToScreen(n.x, n.z);
+      ctx.fillStyle = n.junction ? '#f8fafc' : 'rgba(148,163,184,0.55)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, n.junction ? 3.2 : 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 4. Hangars / Stands
+  for (const h of ap.hangars || []) {
+    const p = worldToScreen(h.parkX, h.parkZ);
+    const isHeavy = h.size === 'heavy' || h.role === 'HEAVY';
+    const isSel = state.mode === 'sim' && state.selectedStands.has(h.id);
+    const sz = Math.max(5, (isHeavy ? 9 : 6) * Math.min(1.6, Math.max(0.7, state.cam.scale * 0.55)));
+    ctx.fillStyle = !h.reachable ? 'rgba(239,68,68,0.45)' : (isSel ? 'rgba(56,189,248,0.35)' : 'rgba(30,41,59,0.85)');
+    ctx.strokeStyle = !h.reachable ? '#ef4444' : (isHeavy ? '#60a5fa' : (isSel ? '#38bdf8' : '#94a3b8'));
+    ctx.lineWidth = isSel ? 2 : 1.2;
+    ctx.fillRect(p.x - sz, p.y - sz, sz * 2, sz * 2);
+    ctx.strokeRect(p.x - sz, p.y - sz, sz * 2, sz * 2);
+    if (showLabels && state.cam.scale > 0.42) {
+      ctx.font = '10.5px Consolas, monospace';
+      ctx.fillStyle = isHeavy ? '#93c5fd' : '#cbd5e1';
+      ctx.textAlign = 'center';
+      ctx.fillText(h.id, p.x, p.y - sz - 3);
+    }
+  }
+
+  // 5. Mode A: Single route highlight
+  if (state.mode === 'route') {
+    if (state.routeResult && state.routeResult.found) {
+      const pts = state.routeResult.path;
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 4;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      pts.forEach((pt, i) => {
+        const sp = worldToScreen(pt.x, pt.z);
+        if (i === 0) ctx.moveTo(sp.x, sp.y);
+        else ctx.lineTo(sp.x, sp.y);
+      });
+      ctx.stroke();
+      for (let i = 1; i < pts.length; i++) {
+        const a = worldToScreen(pts[i - 1].x, pts[i - 1].z);
+        const b = worldToScreen(pts[i].x, pts[i].z);
+        if (Math.hypot(b.x - a.x, b.y - a.y) > 22) {
+          drawArrow(a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2, '#86efac', 7);
+        }
+      }
+    }
+    if (state.routeFrom) {
+      const sp = worldToScreen(state.routeFrom.x, state.routeFrom.z);
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    if (state.routeTo) {
+      const sp = worldToScreen(state.routeTo.x, state.routeTo.z);
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    }
+  }
+
+  // 6. Mode B: Multi-plane simulation
+  if (state.mode === 'sim' && state.simData) {
+    // Approach holding rings
+    const showRings = document.getElementById('chkRings')?.checked;
+    if (showRings && state.simData.approachRings) {
+      for (const ring of state.simData.approachRings) {
+        if (!ring.points || ring.points.length < 3) continue;
+        ctx.strokeStyle = ring.layer === 0 ? 'rgba(192, 132, 252, 0.35)' : 'rgba(168, 85, 247, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ring.points.forEach((pt, i) => {
+          const sp = worldToScreen(pt.x, pt.z);
+          if (i === 0) ctx.moveTo(sp.x, sp.y);
+          else ctx.lineTo(sp.x, sp.y);
+        });
+        ctx.closePath();
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    const assigns = state.simData.assignments || [];
+    // Planned routes
+    for (const a of assigns) {
+      const isSel = state.selectedPlaneId === a.planeId;
+      if (!showAllRoutes && !isSel) continue;
+      if (!a.route || a.route.length < 2) continue;
+      const isLand = a.kind === 'LANDING';
+      ctx.strokeStyle = isSel
+        ? (isLand ? '#2dd4bf' : '#38bdf8')
+        : (isLand ? 'rgba(45, 212, 191, 0.24)' : 'rgba(56, 189, 248, 0.22)');
+      ctx.lineWidth = isSel ? 3.5 : 1.5;
+      ctx.beginPath();
+      a.route.forEach((pt, i) => {
+        const sp = worldToScreen(pt.x, pt.z);
+        if (i === 0) ctx.moveTo(sp.x, sp.y);
+        else ctx.lineTo(sp.x, sp.y);
+      });
+      ctx.stroke();
+    }
+
+    // Planes in current frame
+    const frame = state.simData.frames[state.simFrameIdx];
+    if (frame) {
+      for (const p of frame.planes) {
+        if (p.state === 'DONE') continue;
+        const sp = worldToScreen(p.x, p.z);
+        const rad = p.yaw * Math.PI / 180;
+        const dirX = -Math.sin(rad), dirZ = Math.cos(rad);
+        const ang = Math.atan2(dirZ, dirX);
+        const col = stateColor(p.state);
+
+        // Radar cone for active taxiing/waiting planes
+        if (showRadar && (p.state === 'TAXI' || p.state === 'TAXI_IN' || p.state === 'WAIT_RADAR' || p.state === 'WAIT_LOCK')) {
+          const rPx = 35 * state.cam.scale;
+          ctx.fillStyle = p.state === 'WAIT_RADAR' ? 'rgba(245,158,11,0.18)' : 'rgba(34,197,94,0.08)';
+          ctx.beginPath();
+          ctx.moveTo(sp.x, sp.y);
+          ctx.arc(sp.x, sp.y, rPx, ang - 35 * Math.PI / 180, ang + 35 * Math.PI / 180);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // MAYDAY ring
+        if (p.mayday) {
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, 13, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Plane triangle
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+        ctx.rotate(ang);
+        const sz = state.selectedPlaneId === p.id ? 10 : 7.5;
+        ctx.fillStyle = col;
+        ctx.strokeStyle = '#0b1018';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sz * 1.35, 0);
+        ctx.lineTo(-sz, -sz * 0.78);
+        ctx.lineTo(-sz * 0.5, 0);
+        ctx.lineTo(-sz, sz * 0.78);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Label
+        ctx.font = 'bold 10.5px Consolas, monospace';
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.fillText(p.standId, sp.x, sp.y - 11);
+      }
+    }
+
+    // Highlight event ring
+    if (state.highlightEvent) {
+      const sp = worldToScreen(state.highlightEvent.x, state.highlightEvent.z);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 18, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+}
+
+// ---------- Hit Testing ----------
+function distPointToSeg(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const len2 = dx * dx + dz * dz;
+  if (len2 < 1e-9) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2));
+  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+}
+
+function findNearestEdge(wx, wz) {
+  const ap = state.airport;
+  if (!ap) return null;
+  const tol = Math.max(4, 9 / state.cam.scale);
+  let best = null, bestD = tol;
+  for (const e of ap.edges || []) {
+    const d = distPointToSeg(wx, wz, e.ax, e.az, e.bx, e.bz);
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best;
+}
+
+function findNearestHangar(wx, wz) {
+  const ap = state.airport;
+  if (!ap) return null;
+  const tol = Math.max(8, 14 / state.cam.scale);
+  let best = null, bestD = tol;
+  for (const h of ap.hangars || []) {
+    const d = Math.hypot(wx - h.parkX, wz - h.parkZ);
+    if (d < bestD) { bestD = d; best = h; }
+  }
+  return best;
+}
+
+function findNearestRunwayEnd(wx, wz) {
+  const ap = state.airport;
+  if (!ap) return null;
+  const tol = Math.max(10, 16 / state.cam.scale);
+  let best = null, bestD = tol;
+  for (const rw of ap.runways || []) {
+    const dA = Math.hypot(wx - rw.endA.x, wz - rw.endA.z);
+    if (dA < bestD) { bestD = dA; best = { x: rw.endA.x, z: rw.endA.z, runway: rw.id, label: `${rw.id} 端A` }; }
+    if (rw.bidirectional) {
+      const dB = Math.hypot(wx - rw.endB.x, wz - rw.endB.z);
+      if (dB < bestD) { bestD = dB; best = { x: rw.endB.x, z: rw.endB.z, runway: rw.id, label: `${rw.id} 端B` }; }
+    }
+  }
+  return best;
+}
+
+// ---------- Canvas Events ----------
+canvas.addEventListener('mousedown', (ev) => {
+  if (ev.button !== 0) return;
+  state.dragging = true;
+  state.dragMoved = false;
+  state.dragStart = { x: ev.clientX, y: ev.clientY, cx: state.cam.cx, cz: state.cam.cz };
+});
+
+window.addEventListener('mousemove', (ev) => {
+  const rect = canvas.getBoundingClientRect();
+  const sx = ev.clientX - rect.left, sy = ev.clientY - rect.top;
+  if (state.dragging) {
+    const dx = ev.clientX - state.dragStart.x;
+    const dy = ev.clientY - state.dragStart.y;
+    if (Math.hypot(dx, dy) > 4) state.dragMoved = true;
+    state.cam.cx = state.dragStart.cx - dx / state.cam.scale;
+    state.cam.cz = state.dragStart.cz - dy / state.cam.scale;
+    draw();
+    return;
+  }
+  if (sx < 0 || sy < 0 || sx > rect.width || sy > rect.height) {
+    tooltip.style.display = 'none';
+    return;
+  }
+  const w = screenToWorld(sx, sy);
+  state.hoverWorld = w;
+  document.getElementById('coordLabel').textContent = `X: ${w.x.toFixed(1)}, Z: ${w.z.toFixed(1)}`;
+  const h = findNearestHangar(w.x, w.z);
+  const e = h ? null : findNearestEdge(w.x, w.z);
+  const changed = (h !== state.hoverHangar) || (e !== state.hoverEdge);
+  state.hoverHangar = h;
+  state.hoverEdge = e;
+  if (changed) draw();
+
+  if (h) {
+    tooltip.style.display = 'block';
+    tooltip.style.left = (sx + 14) + 'px';
+    tooltip.style.top = (sy + 14) + 'px';
+    tooltip.innerHTML =
+      `<b>机位 ${h.id}</b> (${h.role})<br/>` +
+      `坐标: (${h.parkX.toFixed(1)}, ${h.parkZ.toFixed(1)}) · exitYaw: ${h.exitYaw}°<br/>` +
+      `走廊: ${h.corridorId || '无'}${h.corridorDepth != null ? ` (深 ${h.corridorDepth.toFixed(1)}m)` : ''}<br/>` +
+      `连通性: ${h.reachable ? '<span style="color:#86efac">可达</span>' : '<span style="color:#fca5a5">断路孤岛</span>'}`;
+  } else if (e) {
+    tooltip.style.display = 'block';
+    tooltip.style.left = (sx + 14) + 'px';
+    tooltip.style.top = (sy + 14) + 'px';
+    tooltip.innerHTML =
+      `<b>边 #${e.index}</b> · 长 ${e.length.toFixed(1)}m<br/>` +
+      `类型: ${e.runway ? '跑道 ' + e.runway : (e.standId ? '机位支线 ' + e.standId : '滑行道')}<br/>` +
+      `走廊: ${e.corridorId || '无'} · 横穿跑道: ${e.crossesRunwayId || '无'}<br/>` +
+      `返程权重: ${e.returnWeight} · 方向偏好: ${e.preferredDirection}<br/>` +
+      `<span style="color:#94a3b8">Shift+点=占用 | Alt+点=封路</span>`;
+  } else {
+    tooltip.style.display = 'none';
+  }
+});
+
+window.addEventListener('mouseup', (ev) => {
+  if (!state.dragging) return;
+  state.dragging = false;
+  if (state.dragMoved) return;
+  const rect = canvas.getBoundingClientRect();
+  const sx = ev.clientX - rect.left, sy = ev.clientY - rect.top;
+  if (sx < 0 || sy < 0 || sx > rect.width || sy > rect.height) return;
+  const w = screenToWorld(sx, sy);
+
+  // Shift / Alt click edge to toggle occupied / excluded
+  if (ev.shiftKey || ev.altKey) {
+    const e = findNearestEdge(w.x, w.z);
+    if (e && !e.runway) {
+      if (ev.altKey) {
+        if (state.excludedEdges.has(e.index)) state.excludedEdges.delete(e.index);
+        else { state.excludedEdges.add(e.index); state.occupiedEdges.delete(e.index); }
+      } else {
+        if (state.occupiedEdges.has(e.index)) state.occupiedEdges.delete(e.index);
+        else { state.occupiedEdges.add(e.index); state.excludedEdges.delete(e.index); }
+      }
+      draw();
+      if (state.mode === 'route' && state.routeFrom && state.routeTo) computeRoute();
+    }
+    return;
+  }
+
+  if (state.mode === 'route') {
+    const h = findNearestHangar(w.x, w.z);
+    const rEnd = findNearestRunwayEnd(w.x, w.z);
+    if (!state.routeFrom || (state.routeFrom && state.routeTo)) {
+      if (h) {
+        const rad = h.exitYaw * Math.PI / 180;
+        state.routeFrom = { x: h.parkX, z: h.parkZ, label: h.id, initDirX: -Math.sin(rad), initDirZ: Math.cos(rad) };
+      } else {
+        state.routeFrom = { x: w.x, z: w.z, label: `(${w.x.toFixed(0)}, ${w.z.toFixed(0)})`, initDirX: 0, initDirZ: 0 };
+      }
+      state.routeTo = null;
+      state.routeResult = null;
+      draw();
+    } else {
+      if (rEnd) {
+        state.routeTo = rEnd;
+      } else if (h) {
+        state.routeTo = { x: h.parkX, z: h.parkZ, label: h.id, runway: null };
+      } else {
+        state.routeTo = { x: w.x, z: w.z, label: `(${w.x.toFixed(0)}, ${w.z.toFixed(0)})`, runway: null };
+      }
+      computeRoute();
+    }
+  } else if (state.mode === 'sim') {
+    const h = findNearestHangar(w.x, w.z);
+    if (h) {
+      if (state.selectedStands.has(h.id)) state.selectedStands.delete(h.id);
+      else state.selectedStands.add(h.id);
+      renderStandChips();
+      draw();
+    }
+  }
+});
+
+canvas.addEventListener('wheel', (ev) => {
+  ev.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const sx = ev.clientX - rect.left, sy = ev.clientY - rect.top;
+  const before = screenToWorld(sx, sy);
+  const factor = ev.deltaY < 0 ? 1.15 : 1 / 1.15;
+  state.cam.scale = Math.max(0.15, Math.min(20, state.cam.scale * factor));
+  const after = screenToWorld(sx, sy);
+  state.cam.cx += (before.x - after.x);
+  state.cam.cz += (before.z - after.z);
+  draw();
+}, { passive: false });
+
+canvas.addEventListener('dblclick', fitCamera);
+
+// ---------- Controls Wiring ----------
+document.getElementById('airportSelect').onchange = (e) => selectAirport(e.target.value);
+document.getElementById('resetViewBtn').onclick = fitCamera;
+document.getElementById('reloadBtn').onclick = async () => {
+  const curId = state.airport?.id;
+  await apiPost('/api/reload', {});
+  await loadAirports(curId);
+};
+document.getElementById('extremeBtn').onclick = (e) => {
+  state.extremeMode = !state.extremeMode;
+  e.target.textContent = state.extremeMode ? '调度: ⚡ 极限模式' : '调度: 标准';
+  e.target.className = state.extremeMode ? 'warn' : '';
+};
+
+function setMode(m) {
+  state.mode = m;
+  document.getElementById('modeRouteBtn').className = m === 'route' ? 'active' : '';
+  document.getElementById('modeSimBtn').className = m === 'sim' ? 'active' : '';
+  document.getElementById('routePanel').style.display = m === 'route' ? '' : 'none';
+  document.getElementById('simPanel').style.display = m === 'sim' ? '' : 'none';
+  document.getElementById('simEventsSection').style.display = m === 'sim' ? '' : 'none';
+  document.getElementById('simAssignSection').style.display = m === 'sim' ? '' : 'none';
+  draw();
+}
+document.getElementById('modeRouteBtn').onclick = () => setMode('route');
+document.getElementById('modeSimBtn').onclick = () => setMode('sim');
+
+document.getElementById('quickRouteBtn').onclick = () => {
+  const ap = state.airport;
+  if (!ap) return;
+  const hId = document.getElementById('quickFromStand').value;
+  const [rwId, endKey] = (document.getElementById('quickToRunway').value || '').split('|');
+  const h = (ap.hangars || []).find(x => x.id === hId);
+  const rw = (ap.runways || []).find(x => x.id === rwId);
+  if (!h || !rw) return;
+  const rad = h.exitYaw * Math.PI / 180;
+  state.routeFrom = { x: h.parkX, z: h.parkZ, label: h.id, initDirX: -Math.sin(rad), initDirZ: Math.cos(rad) };
+  const endObj = endKey === 'B' ? rw.endB : rw.endA;
+  state.routeTo = { x: endObj.x, z: endObj.z, runway: rw.id, label: `${rw.id} 端${endKey}` };
+  computeRoute();
+};
+document.getElementById('clearRouteBtn').onclick = () => {
+  state.routeFrom = null; state.routeTo = null; state.routeResult = null;
+  renderRouteResult(); draw();
+};
+document.getElementById('clearBlockedBtn').onclick = () => {
+  state.occupiedEdges.clear(); state.excludedEdges.clear();
+  draw();
+  if (state.routeFrom && state.routeTo) computeRoute();
+};
+document.getElementById('chkIgnoreDir').onchange = () => {
+  if (state.routeFrom && state.routeTo) computeRoute();
+};
+
+document.getElementById('selAllBtn').onclick = () => {
+  state.selectedStands = new Set((state.airport?.hangars || []).map(h => h.id));
+  renderStandChips(); draw();
+};
+document.getElementById('selLightBtn').onclick = () => {
+  state.selectedStands = new Set((state.airport?.hangars || []).filter(h => h.size !== 'heavy' && h.role !== 'HEAVY').map(h => h.id));
+  renderStandChips(); draw();
+};
+document.getElementById('selHeavyBtn').onclick = () => {
+  state.selectedStands = new Set((state.airport?.hangars || []).filter(h => h.size === 'heavy' || h.role === 'HEAVY').map(h => h.id));
+  renderStandChips(); draw();
+};
+document.getElementById('selRandBtn').onclick = () => {
+  const arr = [...(state.airport?.hangars || [])].sort(() => Math.random() - 0.5).slice(0, 6);
+  state.selectedStands = new Set(arr.map(h => h.id));
+  renderStandChips(); draw();
+};
+document.getElementById('selNoneBtn').onclick = () => {
+  state.selectedStands.clear();
+  renderStandChips(); draw();
+};
+document.getElementById('runSimBtn').onclick = runSimulation;
+
+document.getElementById('landingCountInput').oninput = updateSimCountBadge;
+document.querySelectorAll('.land-q').forEach(btn => {
+  btn.onclick = () => {
+    document.getElementById('landingCountInput').value = btn.dataset.n;
+    updateSimCountBadge();
+  };
+});
+document.getElementById('presetDepOnlyBtn').onclick = () => setSimMode('dep');
+document.getElementById('presetLandOnlyBtn').onclick = () => setSimMode('land');
+document.getElementById('presetMixedBtn').onclick = () => setSimMode('mixed');
+
+for (const id of ['chkLabels', 'chkNodes', 'chkCorridors', 'chkCross', 'chkAllRoutes', 'chkRadar', 'chkRings']) {
+  document.getElementById(id).onchange = draw;
+}
+
+document.getElementById('hudToggleBtn').onclick = () => {
+  const box = document.getElementById('hudTopLeft');
+  const collapsed = box.classList.toggle('collapsed');
+  document.getElementById('hudToggleBtn').textContent = collapsed ? '▸ 图层与信息' : '▾ 收起图层与信息';
+};
+document.getElementById('legendToggleBtn').onclick = () => {
+  const box = document.getElementById('legendBox');
+  const collapsed = box.classList.toggle('collapsed');
+  document.getElementById('legendToggleBtn').textContent = collapsed ? '▸ 图例' : '▾ 图例';
+};
+
+document.getElementById('playBtn').onclick = async () => {
+  if (!state.airport) return;
+  if (state.mode !== 'sim') setMode('sim');
+  if (!state.simData || !state.simData.frames || state.simData.frames.length === 0) {
+    if (state.simMode !== 'land' && state.selectedStands.size === 0) {
+      state.selectedStands = new Set((state.airport.hangars || []).map(h => h.id));
+      renderStandChips();
+    }
+    await runSimulation();
+    return;
+  }
+  if (state.simFrameIdx >= state.simData.frames.length - 1) state.simFrameIdx = 0;
+  state.playing = !state.playing;
+  state.simAccSec = 0;
+  state.lastAnimTs = performance.now();
+  updatePlaybackControls();
+};
+document.getElementById('stepBackBtn').onclick = () => {
+  if (!state.simData) return;
+  state.playing = false;
+  state.simFrameIdx = Math.max(0, state.simFrameIdx - 1);
+  updatePlaybackControls(); renderAssignList(); draw();
+};
+document.getElementById('stepFwdBtn').onclick = () => {
+  if (!state.simData) return;
+  state.playing = false;
+  state.simFrameIdx = Math.min(state.simData.frames.length - 1, state.simFrameIdx + 1);
+  updatePlaybackControls(); renderAssignList(); draw();
+};
+document.getElementById('timeSlider').oninput = (e) => {
+  state.playing = false;
+  state.simFrameIdx = parseInt(e.target.value, 10) || 0;
+  updatePlaybackControls(); renderAssignList(); draw();
+};
+document.querySelectorAll('#speedSeg button').forEach(btn => {
+  btn.onclick = () => {
+    state.speed = parseFloat(btn.dataset.spd);
+    document.querySelectorAll('#speedSeg button').forEach(b => b.className = '');
+    btn.className = 'active';
+  };
+});
+
+// Animation Loop
+function animLoop(ts) {
+  if (state.playing && state.simData && state.simData.frames.length > 1) {
+    const dt = Math.max(0, Math.min(0.1, (ts - state.lastAnimTs) / 1000));
+    state.lastAnimTs = ts;
+    state.simAccSec += dt * state.speed;
+    const frameStepSec = 0.2; // 5Hz samples
+    if (state.simAccSec >= frameStepSec) {
+      const adv = Math.floor(state.simAccSec / frameStepSec);
+      state.simAccSec -= adv * frameStepSec;
+      state.simFrameIdx = Math.min(state.simData.frames.length - 1, state.simFrameIdx + adv);
+      if (state.simFrameIdx >= state.simData.frames.length - 1) {
+        state.playing = false;
+      }
+      updatePlaybackControls();
+      renderAssignList();
+      draw();
+    }
+  } else {
+    state.lastAnimTs = ts;
+  }
+  requestAnimationFrame(animLoop);
+}
+
+resizeCanvas();
+loadAirports();
+requestAnimationFrame(animLoop);
+</script>
+</body>
+</html>

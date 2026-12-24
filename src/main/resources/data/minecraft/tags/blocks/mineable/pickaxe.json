@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "sbw_autoland:c2_strategic",
+    "sbw_autoland:c2_readiness",
+    "sbw_autoland:c2_panel"
+  ]
+}

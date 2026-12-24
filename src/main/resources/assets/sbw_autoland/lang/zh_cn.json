@@ -1,0 +1,23 @@
+{
+  "itemGroup.sbw_autoland": "SBW 战术飞控与空降",
+  "item.sbw_autoland.laser_designator": "激光目标指示器 (CAS)",
+  "item.sbw_autoland.tactical_strike_map": "战术空袭指挥地图 (CAS)",
+  "item.sbw_autoland.airdrop_radio": "空降呼叫电台 (C-130)",
+  "item.sbw_autoland.sbw_infinite_ammo_box": "SBW 战术无限弹药箱",
+  "item.sbw_autoland.kuangbiao_cradle": "狂飙一号核弹保养托架",
+  "item.sbw_autoland.kuangbiao_bomb": "「狂飙一号」实战氢弹",
+  "item.sbw_autoland.kuangbiao_detonator": "「狂飙一号」地面起爆测试器",
+  "item.sbw_autoland.airport_surveyor": "机场测绘棒",
+  "item.sbw_autoland.airport_planner": "机场规划图",
+  "item.sbw_autoland.iff_identifier": "IFF 敌我识别器",
+  "weapon.sbw_autoland.kuangbiao": "「狂飙一号」实战氢弹",
+  "sbw_autoland.kuangbiao": "「狂飙一号」实战氢弹",
+  "key.categories.sbw_autoland": "SBW 自动飞控与空投",
+  "key.sbw_autoland.airdrop": "C-130 触发空投 / 跳伞",
+  "key.sbw_autoland.toggle_hatch": "C-130 开关尾门舱门",
+  "key.sbw_autoland.toggle_cargo": "C-130 一键装卸货舱",
+  "key.sbw_autoland.kuangbiao_release": "强-5 释放「狂飙一号」氢弹",
+  "block.sbw_autoland.c2_strategic": "01 战略态势巨幕",
+  "block.sbw_autoland.c2_readiness": "02 联队战备巨幕",
+  "block.sbw_autoland.c2_panel": "联合指挥屏面板"
+}

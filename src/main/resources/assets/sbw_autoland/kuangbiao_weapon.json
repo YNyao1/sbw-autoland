@@ -1,0 +1,57 @@
+{
+  "AmmoType": "sbw_autoland:kuangbiao_bomb",
+  "Icon": "sbw_autoland:textures/item/kuangbiao_bomb.png",
+  "DefaultZoom": 2,
+  "DefaultFireMode": "Semi",
+  "AvailableFireModes": "Semi",
+  "Magazine": 1,
+  "EmptyReloadTime": 200,
+  "Projectile": "superbwarfare:mk_82",
+  "Gravity": 0.042,
+  "Spread": 0.1,
+  "Name": "sbw_autoland.kuangbiao",
+  "ExplosionDamage": 1,
+  "ExplosionRadius": 1,
+  "AddShooterDeltaMovement": true,
+  "Velocity": 1.0,
+  "RPM": 30,
+  "ShootPos": {
+    "Transform": "Vehicle",
+    "ShootPositionForHud": [
+      0,
+      0.9,
+      0.35
+    ],
+    "ShootDirectionForHud": "Bomb",
+    "Positions": [
+      [
+        0,
+        0.85,
+        0.35
+      ]
+    ],
+    "BoundUpWithAmmoAmount": false,
+    "Directions": [
+      "DeltaMovement"
+    ],
+    "ViewPosition": [
+      0,
+      0.9,
+      0.35
+    ],
+    "ViewDirection": "Bomb"
+  },
+  "SoundInfo": {
+    "Fire1P": "superbwarfare:bomb_release",
+    "Fire3P": "superbwarfare:bomb_release",
+    "VehicleReload3p": "superbwarfare:bomb_reload",
+    "VehicleReloadSoundTime": 11,
+    "Change": "dragonrise_reforge:change_weapon"
+  },
+  "Crosshair": "@AirBomb",
+  "CrosshairColor": "0xFF3333",
+  "SoundRadius": 8,
+  "SeekWeaponInfo": {
+    "CanGuidedByRadar": false
+  }
+}

@@ -1,0 +1,31 @@
+# Gradle
+.gradle/
+build/
+run/
+run-data/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+bin/
+
+# Logs & OS
+logs/
+*.log
+.DS_Store
+Thumbs.db
+
+# Local backups & Python cache
+*.bak_*
+src.bak_*/
+__pycache__/
+*.py[cod]
+
+# Local third-party mod jars (download or copy from MC mods folder; see README.md)
+libs/*.jar
