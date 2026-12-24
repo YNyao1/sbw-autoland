@@ -35,8 +35,8 @@ final class C2Wire {
         void encode(FriendlyByteBuf b){
             b.writeByte(op.ordinal());b.writeLong(source);b.writeLong(revision);b.writeLong(seq);
             b.writeDouble(x);b.writeDouble(z);b.writeDouble(span);b.writeByte(picks.size());
-            b.m_130077_(permit);
-            for(var p:picks){b.m_130077_(p.id);b.m_130077_(p.group);b.m_130070_(p.stand);}
+            b.writeUUID(permit);
+            for(var p:picks){b.writeUUID(p.id);b.writeUUID(p.group);b.writeUtf(p.stand);}
             if(op==Op.BOMB_LINE){b.writeDouble(ex);b.writeDouble(ez);}
         }
         static Order decode(FriendlyByteBuf b){
@@ -45,9 +45,9 @@ final class C2Wire {
             double x=b.readDouble(),z=b.readDouble(),span=b.readDouble();
             int n=b.readUnsignedByte();
             if(n>64)throw new IllegalArgumentException("selection limit");
-            UUID permit=b.m_130259_();
+            UUID permit=b.readUUID();
             List<Pick> ids=new ArrayList<>();
-            while(n-->0)ids.add(new Pick(b.m_130259_(),b.m_130259_(),b.m_130136_(128)));
+            while(n-->0)ids.add(new Pick(b.readUUID(),b.readUUID(),b.readUtf(128)));
             double ex=op==Op.BOMB_LINE?b.readDouble():0;
             double ez=op==Op.BOMB_LINE?b.readDouble():0;
             return end(b,new Order(op,src,revision,seq,x,z,span,ids,permit,ex,ez));
@@ -70,14 +70,14 @@ final class C2Wire {
         boolean active(){return !NONE.equals(group);}
         Pick pick(){return new Pick(id,group,stand);}
         void encode(FriendlyByteBuf b){
-            b.m_130077_(id);b.writeByte(kind.ordinal());b.m_130070_(label);b.m_130070_(state);
+            b.writeUUID(id);b.writeByte(kind.ordinal());b.writeUtf(label);b.writeUtf(state);
             b.writeDouble(x);b.writeDouble(y);b.writeDouble(z);b.writeDouble(tx);b.writeDouble(tz);
-            b.writeInt(radius);b.m_130077_(group);b.writeInt(slot);b.writeBoolean(ready);b.m_130070_(stand);
+            b.writeInt(radius);b.writeUUID(group);b.writeInt(slot);b.writeBoolean(ready);b.writeUtf(stand);
         }
         static Row decode(FriendlyByteBuf b){
-            return new Row(b.m_130259_(),value(Kind.values(),b.readUnsignedByte()),b.m_130136_(128),b.m_130136_(256),
+            return new Row(b.readUUID(),value(Kind.values(),b.readUnsignedByte()),b.readUtf(128),b.readUtf(256),
                     b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readInt(),
-                    b.m_130259_(),b.readInt(),b.readBoolean(),b.m_130136_(128));
+                    b.readUUID(),b.readInt(),b.readBoolean(),b.readUtf(128));
         }
     }
     record Frame(long base,long revision,long time,List<Row> rows,List<UUID> removed,boolean armed,String notice,long source,UUID permit){
@@ -92,16 +92,16 @@ final class C2Wire {
         void encode(FriendlyByteBuf b){
             b.writeLong(base);b.writeLong(revision);b.writeLong(time);b.writeInt(rows.size());
             for(Row r:rows)r.encode(b);
-            b.writeInt(removed.size());for(UUID id:removed)b.m_130077_(id);
-            b.writeBoolean(armed);b.m_130070_(notice);b.writeLong(source);b.m_130077_(permit);
+            b.writeInt(removed.size());for(UUID id:removed)b.writeUUID(id);
+            b.writeBoolean(armed);b.writeUtf(notice);b.writeLong(source);b.writeUUID(permit);
         }
         static Frame decode(FriendlyByteBuf b){
             long base=b.readLong(),rev=b.readLong(),time=b.readLong();
             List<Row> rows=new ArrayList<>();
             for(int n=size(b.readInt(),1024);n>0;n--)rows.add(Row.decode(b));
             List<UUID> removed=new ArrayList<>();
-            for(int n=size(b.readInt(),1024);n>0;n--)removed.add(b.m_130259_());
-            return end(b,new Frame(base,rev,time,rows,removed,b.readBoolean(),b.m_130136_(256),b.readLong(),b.m_130259_()));
+            for(int n=size(b.readInt(),1024);n>0;n--)removed.add(b.readUUID());
+            return end(b,new Frame(base,rev,time,rows,removed,b.readBoolean(),b.readUtf(256),b.readLong(),b.readUUID()));
         }
         void handle(Supplier<NetworkEvent.Context> s){
             if(net.minecraftforge.fml.loading.FMLEnvironment.dist.isClient())ClientBridge.apply(this);

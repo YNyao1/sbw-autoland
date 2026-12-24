@@ -40,13 +40,13 @@ import java.util.concurrent.CopyOnWriteArraySet;
  * 4. 100m rising mushroom cloud + expanding shockwave ring + brief white screen flash
  */
 public final class KuangbiaoClientRenderer {
-    private static final RenderType SOLID_TYPE = RenderType.m_110458_(
+    private static final RenderType SOLID_TYPE = RenderType.entityCutoutNoCull(
             new ResourceLocation("minecraft", "textures/misc/white.png"));
-    private static final RenderType TRANSLUCENT_TYPE = RenderType.m_110473_(
+    private static final RenderType TRANSLUCENT_TYPE = RenderType.entityTranslucent(
             new ResourceLocation("minecraft", "textures/misc/white.png"));
-    private static final RenderType PUFF_TYPE = RenderType.m_110473_(
+    private static final RenderType PUFF_TYPE = RenderType.entityTranslucent(
             new ResourceLocation(SbwAutoLandMod.MODID, "textures/effect/nuke_puff.png"));
-    private static final RenderType RING_TYPE = RenderType.m_110473_(
+    private static final RenderType RING_TYPE = RenderType.entityTranslucent(
             new ResourceLocation(SbwAutoLandMod.MODID, "textures/effect/nuke_ring.png"));
 
     private static final List<NetworkHandler.CradleSyncEntry> CRADLES = new CopyOnWriteArrayList<>();
@@ -204,12 +204,12 @@ public final class KuangbiaoClientRenderer {
 
     /** Renders Kuangbiao-1 directly inside Q-5's own rotated PoseStack (0 clipping during any maneuver). */
     public static void renderBellyBombInVehicleSpace(PoseStack ps, MultiBufferSource buffers) {
-        ps.m_85836_();
+        ps.pushPose();
         // Semi-recessed centerline belly position on DragonRise Q-5, nose pointing forward (-Z in Bedrock space)
-        ps.m_85837_(0.0, 0.84, 0.35);
-        ps.m_252781_(Axis.f_252436_.m_252977_(180.0f));
+        ps.translate(0.0, 0.84, 0.35);
+        ps.mulPose(Axis.YP.rotationDegrees(180.0f));
         renderKuangbiaoBomb(ps, buffers, 0.96f);
-        ps.m_85849_();
+        ps.popPose();
     }
 
     public static void triggerDetonation(double x, double burstY, double groundY, double z) {
@@ -221,17 +221,17 @@ public final class KuangbiaoClientRenderer {
             CLOUDS.add(new MushroomCloud(x, burstY, groundY, z));
         }
         // Spawn lightweight ground-zero smoke & ember particles to blend the 3D cloud into MC terrain
-        Minecraft mc = Minecraft.m_91087_();
-        if (mc.f_91073_ != null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null) {
             for (int i = 0; i < 42; i++) {
                 double ang = Math.PI * 2.0 * i / 42.0 + (i % 3) * 0.11;
                 double r = 3.0 + (i % 7) * 2.4;
                 double vx = Math.cos(ang) * (0.35 + (i % 5) * 0.12);
                 double vz = Math.sin(ang) * (0.35 + (i % 5) * 0.12);
-                mc.f_91073_.m_7106_(ParticleTypes.f_123747_, x + Math.cos(ang) * r, groundY + 0.8, z + Math.sin(ang) * r,
+                mc.level.addParticle(ParticleTypes.FLASH, x + Math.cos(ang) * r, groundY + 0.8, z + Math.sin(ang) * r,
                         vx, 0.25 + (i % 4) * 0.12, vz);
                 if (i % 2 == 0) {
-                    mc.f_91073_.m_7106_(ParticleTypes.f_123744_, x + Math.cos(ang) * (r * 0.5), groundY + 1.2, z + Math.sin(ang) * (r * 0.5),
+                    mc.level.addParticle(ParticleTypes.FLAME, x + Math.cos(ang) * (r * 0.5), groundY + 1.2, z + Math.sin(ang) * (r * 0.5),
                             vx * 1.4, 0.45 + (i % 3) * 0.18, vz * 1.4);
                 }
             }
@@ -244,82 +244,82 @@ public final class KuangbiaoClientRenderer {
         long elapsed = System.currentTimeMillis() - lastFlashMs;
         if (elapsed < 0 || elapsed > 900L) return;
 
-        Minecraft mc = Minecraft.m_91087_();
-        if (mc.f_91074_ == null || mc.f_91063_ == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.gameRenderer == null) return;
 
-        Camera cam = mc.f_91063_.m_109153_();
-        Vec3 camPos = cam.m_90583_();
-        Vec3 toBlast = new Vec3(lastFlashX - camPos.f_82479_, lastFlashY - camPos.f_82480_, lastFlashZ - camPos.f_82481_);
-        double dist = toBlast.m_82553_();
+        Camera cam = mc.gameRenderer.getMainCamera();
+        Vec3 camPos = cam.getPosition();
+        Vec3 toBlast = new Vec3(lastFlashX - camPos.x, lastFlashY - camPos.y, lastFlashZ - camPos.z);
+        double dist = toBlast.length();
         // Beyond 220 blocks, no screen flash at all
         if (dist > 220.0) return;
 
-        float distLinear = Mth.m_14036_((float) (1.0 - (dist - 25.0) / 195.0), 0.0f, 1.0f);
+        float distLinear = Mth.clamp((float) (1.0 - (dist - 25.0) / 195.0), 0.0f, 1.0f);
         float distFactor = distLinear * distLinear;
 
         // Attenuate strongly when facing away from the detonation
         float viewFactor = 1.0f;
         if (dist > 4.0) {
-            Vec3 look = mc.f_91074_.m_20154_().m_82541_();
-            double dot = look.m_82526_(toBlast.m_82541_());
-            viewFactor = 0.15f + 0.85f * Mth.m_14036_((float) ((dot + 0.2) / 1.2), 0.0f, 1.0f);
+            Vec3 look = mc.player.getLookAngle().normalize();
+            double dot = look.dot(toBlast.normalize());
+            viewFactor = 0.15f + 0.85f * Mth.clamp((float) ((dot + 0.2) / 1.2), 0.0f, 1.0f);
         }
 
         float t = elapsed / 900.0f;
         float timeCurve = (t < 0.09f) ? (t / 0.09f) : (float) Math.pow(1.0f - (t - 0.09f) / 0.91f, 1.8);
         // Cap peak opacity at 0.48 so the player can always see the fireball & mushroom cloud
-        float alpha = Mth.m_14036_(timeCurve * distFactor * viewFactor * 0.48f, 0.0f, 0.48f);
+        float alpha = Mth.clamp(timeCurve * distFactor * viewFactor * 0.48f, 0.0f, 0.48f);
         if (alpha <= 0.01f) return;
 
         int a = (int) (alpha * 255) & 0xFF;
         int color = (a << 24) | 0xFFF5E0;
         GuiGraphics gg = event.getGuiGraphics();
-        gg.m_280509_(0, 0, event.getWindow().m_85445_(), event.getWindow().m_85446_(), color);
+        gg.fill(0, 0, event.getWindow().getGuiScaledWidth(), event.getWindow().getGuiScaledHeight(), color);
     }
 
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) return;
-        Minecraft mc = Minecraft.m_91087_();
-        if (mc.f_91073_ == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
         if (CRADLES.isEmpty() && LOADED_Q5_IDS.isEmpty() && FLYING_BOMBS.isEmpty() && CLOUDS.isEmpty()) return;
 
         Camera camera = event.getCamera();
-        Vec3 camPos = camera.m_90583_();
+        Vec3 camPos = camera.getPosition();
         float pt = event.getPartialTick();
         PoseStack ps = event.getPoseStack();
-        MultiBufferSource.BufferSource buffers = mc.m_91269_().m_110104_();
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
 
         // 1. Render maintenance cradles
         for (NetworkHandler.CradleSyncEntry c : CRADLES) {
-            ps.m_85836_();
-            ps.m_85837_(c.x() - camPos.f_82479_, c.y() - camPos.f_82480_, c.z() - camPos.f_82481_);
-            ps.m_252781_(Axis.f_252436_.m_252977_(-c.yaw()));
+            ps.pushPose();
+            ps.translate(c.x() - camPos.x, c.y() - camPos.y, c.z() - camPos.z);
+            ps.mulPose(Axis.YP.rotationDegrees(-c.yaw()));
             renderCradle(ps, buffers, c.loaded());
-            ps.m_85849_();
+            ps.popPose();
         }
 
         // 2. Belly-mounted Kuangbiao-1 is now rendered inside GeoVehicleRenderer.renderCustomPart (0 clipping!)
 
         // 3. Render active flying / parachute-retarded Kuangbiao-1 bombs
         for (NetworkHandler.FlyingBombSyncEntry b : FLYING_BOMBS) {
-            ps.m_85836_();
-            ps.m_85837_(b.x() - camPos.f_82479_, b.y() - camPos.f_82480_, b.z() - camPos.f_82481_);
-            ps.m_85836_();
-            ps.m_252781_(Axis.f_252436_.m_252977_(-b.yaw()));
-            ps.m_252781_(Axis.f_252529_.m_252977_(b.pitch()));
+            ps.pushPose();
+            ps.translate(b.x() - camPos.x, b.y() - camPos.y, b.z() - camPos.z);
+            ps.pushPose();
+            ps.mulPose(Axis.YP.rotationDegrees(-b.yaw()));
+            ps.mulPose(Axis.XP.rotationDegrees(b.pitch()));
             renderKuangbiaoBomb(ps, buffers, 1.15f);
-            ps.m_85849_();
+            ps.popPose();
             if (b.chuteDeployed() && b.chuteOpen() > 0.02f) {
                 renderRetardationChute(ps, buffers, b.chuteOpen());
             }
-            ps.m_85849_();
+            ps.popPose();
         }
 
-        buffers.m_109912_(SOLID_TYPE);
+        buffers.endBatch(SOLID_TYPE);
 
         // 4. Render ground-anchored cinematic volumetric mushroom clouds
         long now = System.currentTimeMillis();
-        Quaternionf camRot = camera.m_253121_();
+        Quaternionf camRot = camera.rotation();
         Vector3f camRight = new Vector3f(1.0f, 0.0f, 0.0f).rotate(camRot);
         Vector3f camUp = new Vector3f(0.0f, 1.0f, 0.0f).rotate(camRot);
 
@@ -332,25 +332,25 @@ public final class KuangbiaoClientRenderer {
                     it.remove();
                     continue;
                 }
-                float burstH = Mth.m_14036_((float) (cloud.burstY - cloud.groundY), 2.0f, 36.0f);
-                float relCamX = (float) (camPos.f_82479_ - cloud.x);
-                float relCamY = (float) (camPos.f_82480_ - cloud.groundY);
-                float relCamZ = (float) (camPos.f_82481_ - cloud.z);
-                ps.m_85836_();
-                ps.m_85837_(cloud.x - camPos.f_82479_, cloud.groundY - camPos.f_82480_, cloud.z - camPos.f_82481_);
+                float burstH = Mth.clamp((float) (cloud.burstY - cloud.groundY), 2.0f, 36.0f);
+                float relCamX = (float) (camPos.x - cloud.x);
+                float relCamY = (float) (camPos.y - cloud.groundY);
+                float relCamZ = (float) (camPos.z - cloud.z);
+                ps.pushPose();
+                ps.translate(cloud.x - camPos.x, cloud.groundY - camPos.y, cloud.z - camPos.z);
                 renderMushroomCloud(ps, buffers, cloud, sec, burstH, relCamX, relCamY, relCamZ, camRight, camUp);
-                ps.m_85849_();
+                ps.popPose();
             }
         }
-        buffers.m_109912_(TRANSLUCENT_TYPE);
-        buffers.m_109912_(RING_TYPE);
-        buffers.m_109912_(PUFF_TYPE);
+        buffers.endBatch(TRANSLUCENT_TYPE);
+        buffers.endBatch(RING_TYPE);
+        buffers.endBatch(PUFF_TYPE);
     }
 
     /** Yellow-black hazard wheeled dolly + dual hydraulic arms + status lamp + resting Kuangbiao-1 */
     private static void renderCradle(PoseStack ps, MultiBufferSource.BufferSource buffers, boolean loaded) {
-        VertexConsumer vc = buffers.m_6299_(SOLID_TYPE);
-        PoseStack.Pose pose = ps.m_85850_();
+        VertexConsumer vc = buffers.getBuffer(SOLID_TYPE);
+        PoseStack.Pose pose = ps.last();
         // Wheels (4 dark rubber blocks)
         drawBox(vc, pose, -0.78f, 0.0f, -1.35f, -0.56f, 0.28f, -1.00f, 38, 40, 44, 255);
         drawBox(vc, pose,  0.56f, 0.0f, -1.35f,  0.78f, 0.28f, -1.00f, 38, 40, 44, 255);
@@ -372,10 +372,10 @@ public final class KuangbiaoClientRenderer {
         drawBox(vc, pose, -0.62f, 0.42f, 1.45f, -0.32f, 1.25f, 1.68f, 52, 58, 66, 255);
         if (loaded) {
             drawBox(vc, pose, -0.54f, 1.25f, 1.50f, -0.40f, 1.42f, 1.64f, 245, 65, 55, 255);
-            ps.m_85836_();
-            ps.m_85837_(0.0, 1.02, 0.0);
+            ps.pushPose();
+            ps.translate(0.0, 1.02, 0.0);
             renderKuangbiaoBomb(ps, buffers, 1.0f);
-            ps.m_85849_();
+            ps.popPose();
         } else {
             drawBox(vc, pose, -0.54f, 1.25f, 1.50f, -0.40f, 1.42f, 1.64f, 55, 225, 110, 255);
         }
@@ -383,10 +383,10 @@ public final class KuangbiaoClientRenderer {
 
     /** Sleek 1972 "Kuangbiao-1" white-and-red spindle H-bomb with cruciform tail fins */
     private static void renderKuangbiaoBomb(PoseStack ps, MultiBufferSource buffers, float s) {
-        VertexConsumer vc = buffers.m_6299_(SOLID_TYPE);
-        ps.m_85836_();
-        ps.m_85841_(s, s, s);
-        PoseStack.Pose pose = ps.m_85850_();
+        VertexConsumer vc = buffers.getBuffer(SOLID_TYPE);
+        ps.pushPose();
+        ps.scale(s, s, s);
+        PoseStack.Pose pose = ps.last();
         // Nose cone (dark metallic tip -> tapered white ogive)
         drawCylinderZ(vc, pose, 1.85f, 2.20f, 0.14f, 0.03f, 10, 58, 64, 72, 255);
         drawCylinderZ(vc, pose, 1.10f, 1.85f, 0.30f, 0.14f, 10, 238, 240, 242, 255);
@@ -401,13 +401,13 @@ public final class KuangbiaoClientRenderer {
         // Cruciform stabilizing tail fins + ring shroud
         drawBox(vc, pose, -0.58f, -0.025f, -1.92f, 0.58f, 0.025f, -1.25f, 210, 45, 40, 255);
         drawBox(vc, pose, -0.025f, -0.58f, -1.92f, 0.025f, 0.58f, -1.25f, 210, 45, 40, 255);
-        ps.m_85849_();
+        ps.popPose();
     }
 
     /** White-orange retardation drogue parachute deployed at toss apex */
     private static void renderRetardationChute(PoseStack ps, MultiBufferSource.BufferSource buffers, float open) {
-        VertexConsumer vc = buffers.m_6299_(SOLID_TYPE);
-        PoseStack.Pose pose = ps.m_85850_();
+        VertexConsumer vc = buffers.getBuffer(SOLID_TYPE);
+        PoseStack.Pose pose = ps.last();
         float radius = 2.6f * open;
         float baseY = 3.2f;
         float topY = baseY + 1.55f * open;
@@ -448,14 +448,14 @@ public final class KuangbiaoClientRenderer {
                                             MushroomCloud cloud, float sec, float burstH,
                                             float relCamX, float relCamY, float relCamZ,
                                             Vector3f camRight, Vector3f camUp) {
-        PoseStack.Pose pose = ps.m_85850_();
+        PoseStack.Pose pose = ps.last();
 
-        float fade = sec > 16.0f ? Mth.m_14036_(1.0f - (sec - 16.0f) / 8.0f, 0.0f, 1.0f) : 1.0f;
-        float rise = Mth.m_14036_(sec / 11.5f, 0.0f, 1.0f);
+        float fade = sec > 16.0f ? Mth.clamp(1.0f - (sec - 16.0f) / 8.0f, 0.0f, 1.0f) : 1.0f;
+        float rise = Mth.clamp(sec / 11.5f, 0.0f, 1.0f);
         float riseEase = (float) Math.pow(rise, 0.58);
-        float heat = Mth.m_14036_(1.0f - (sec - 0.8f) / 9.5f, 0.0f, 1.0f);
+        float heat = Mth.clamp(1.0f - (sec - 0.8f) / 9.5f, 0.0f, 1.0f);
         heat = heat * heat;
-        float anvil = Mth.m_14036_((sec - 7.5f) / 12.0f, 0.0f, 1.0f);
+        float anvil = Mth.clamp((sec - 7.5f) / 12.0f, 0.0f, 1.0f);
         float windDriftX = Math.max(0.0f, sec - 8.0f) * 0.45f;
 
         float capCenterY = burstH + 84.0f * riseEase;
@@ -465,7 +465,7 @@ public final class KuangbiaoClientRenderer {
         float stemTopY = Math.max(4.0f, capCenterY - capMinorR * 0.15f);
 
         // --- A. Translucent smooth geometric accents (pressure dome + ground thermal scorch glow) ---
-        VertexConsumer vcPlain = buffers.m_6299_(TRANSLUCENT_TYPE);
+        VertexConsumer vcPlain = buffers.getBuffer(TRANSLUCENT_TYPE);
         if (sec < 1.45f) {
             float dt = sec / 1.45f;
             float domeR = 5.5f + 82.0f * (float) Math.pow(dt, 0.66);
@@ -485,7 +485,7 @@ public final class KuangbiaoClientRenderer {
         }
 
         // --- B. Feathered mist-textured rings (Mach shockwave + dual Wilson condensation collars) ---
-        VertexConsumer vcRing = buffers.m_6299_(RING_TYPE);
+        VertexConsumer vcRing = buffers.getBuffer(RING_TYPE);
         if (sec < 4.4f) {
             float st = sec / 4.4f;
             float ringR = 4.5f + 135.0f * (float) Math.pow(st, 0.78);
@@ -497,7 +497,7 @@ public final class KuangbiaoClientRenderer {
         if (sec > 1.0f && sec < 12.5f) {
             float wt = (sec - 1.0f) / 11.5f;
             float wFade = (wt < 0.16f ? wt / 0.16f : 1.0f - (wt - 0.16f) / 0.84f) * fade;
-            int wA = (int) (Mth.m_14036_(wFade, 0.0f, 1.0f) * 185);
+            int wA = (int) (Mth.clamp(wFade, 0.0f, 1.0f) * 185);
             if (wA > 6) {
                 float s1Y = capCenterY * 0.56f;
                 float s1R = 14.0f + 18.0f * (float) Math.sqrt(wt);
@@ -526,19 +526,19 @@ public final class KuangbiaoClientRenderer {
                     float cosLat = (float) Math.cos(s.phase);
                     float sinLat = (float) Math.sin(s.phase);
                     float swirl = s.azimuth + sec * 0.25f * s.speed;
-                    float fbCenterY = Mth.m_14179_(Math.min(1.0f, ft * 1.2f), burstH, capCenterY);
+                    float fbCenterY = Mth.lerp(Math.min(1.0f, ft * 1.2f), burstH, capCenterY);
                     p.x = (float) Math.cos(swirl) * cosLat * rad;
                     p.y = fbCenterY + sinLat * rad * 0.85f;
                     p.z = (float) Math.sin(swirl) * cosLat * rad;
                     p.size = (6.5f + 10.5f * expand) * s.sizeScale;
                     p.spin = s.spinInit + sec * s.spinRate;
 
-                    float coreHot = Mth.m_14036_(1.0f - ft * 1.45f, 0.0f, 1.0f);
+                    float coreHot = Mth.clamp(1.0f - ft * 1.45f, 0.0f, 1.0f);
                     p.r = 255;
-                    p.g = (int) Mth.m_14179_(coreHot, 118 + s.tint * 55, 246);
-                    p.b = (int) Mth.m_14179_(coreHot, 32 + s.tint * 30, 205);
+                    p.g = (int) Mth.lerp(coreHot, 118 + s.tint * 55, 246);
+                    p.b = (int) Mth.lerp(coreHot, 32 + s.tint * 30, 205);
                     float alphaF = (1.0f - ft) * (1.0f - ft * 0.25f) * fade;
-                    p.a = (int) Mth.m_14036_(alphaF * 225.0f, 0.0f, 235.0f);
+                    p.a = (int) Mth.clamp(alphaF * 225.0f, 0.0f, 235.0f);
                     visible = p.a > 5;
                 }
             } else if (s.role == PuffSeed.ROLE_SURGE) {
@@ -554,22 +554,22 @@ public final class KuangbiaoClientRenderer {
                     p.spin = s.spinInit + ts * s.spinRate;
 
                     // Warm dusty tan/grey with inner ground-zero firelight
-                    float innerGlow = heat * Mth.m_14036_(1.0f - dist / 28.0f, 0.0f, 1.0f);
+                    float innerGlow = heat * Mth.clamp(1.0f - dist / 28.0f, 0.0f, 1.0f);
                     float sun = 0.80f + 0.22f * (float) (Math.cos(s.azimuth) * 0.6 + Math.sin(s.azimuth) * 0.4);
                     int baseR = (int) ((156 + s.tint * 34) * sun);
                     int baseG = (int) ((144 + s.tint * 30) * sun);
                     int baseB = (int) ((130 + s.tint * 26) * sun);
-                    p.r = Mth.m_14045_((int) Mth.m_14179_(innerGlow, baseR, 250), 0, 255);
-                    p.g = Mth.m_14045_((int) Mth.m_14179_(innerGlow, baseG, 152), 0, 255);
-                    p.b = Mth.m_14045_((int) Mth.m_14179_(innerGlow, baseB, 78), 0, 255);
-                    float appear = Mth.m_14036_(ts / 0.65f, 0.0f, 1.0f);
+                    p.r = Mth.clamp((int) Mth.lerp(innerGlow, baseR, 250), 0, 255);
+                    p.g = Mth.clamp((int) Mth.lerp(innerGlow, baseG, 152), 0, 255);
+                    p.b = Mth.clamp((int) Mth.lerp(innerGlow, baseB, 78), 0, 255);
+                    float appear = Mth.clamp(ts / 0.65f, 0.0f, 1.0f);
                     p.a = (int) (appear * fade * (165.0f + s.tint * 45.0f));
                     visible = p.a > 5;
                 }
             } else if (s.role == PuffSeed.ROLE_STEM) {
                 if (sec > 0.30f) {
                     float ts = sec - 0.30f;
-                    float stemGrow = Mth.m_14036_(ts / 1.5f, 0.0f, 1.0f);
+                    float stemGrow = Mth.clamp(ts / 1.5f, 0.0f, 1.0f);
                     // Continuous upward suction flow (modulo 1.0) so dust visibly rushes up the column!
                     float hFrac = (s.phase + ts * s.speed) % 1.0f;
                     float py = hFrac * stemTopY * stemGrow;
@@ -587,18 +587,18 @@ public final class KuangbiaoClientRenderer {
                     int baseR = (int) ((134 + hFrac * 42 + s.tint * 28) * sun);
                     int baseG = (int) ((124 + hFrac * 38 + s.tint * 24) * sun);
                     int baseB = (int) ((116 + hFrac * 34 + s.tint * 22) * sun);
-                    p.r = Mth.m_14045_((int) Mth.m_14179_(coreFactor, baseR, 255), 0, 255);
-                    p.g = Mth.m_14045_((int) Mth.m_14179_(coreFactor, baseG, 146), 0, 255);
-                    p.b = Mth.m_14045_((int) Mth.m_14179_(coreFactor, baseB, 64), 0, 255);
+                    p.r = Mth.clamp((int) Mth.lerp(coreFactor, baseR, 255), 0, 255);
+                    p.g = Mth.clamp((int) Mth.lerp(coreFactor, baseG, 146), 0, 255);
+                    p.b = Mth.clamp((int) Mth.lerp(coreFactor, baseB, 64), 0, 255);
                     // Smoothly fade in at ground root and blend into cap throat
-                    float endFade = Mth.m_14036_(hFrac * 5.0f, 0.0f, 1.0f) * Mth.m_14036_((1.0f - hFrac) * 4.0f, 0.0f, 1.0f);
+                    float endFade = Mth.clamp(hFrac * 5.0f, 0.0f, 1.0f) * Mth.clamp((1.0f - hFrac) * 4.0f, 0.0f, 1.0f);
                     p.a = (int) (stemGrow * endFade * fade * (175.0f + s.tint * 40.0f));
                     visible = p.a > 5;
                 }
             } else if (s.role == PuffSeed.ROLE_CAP) {
                 if (sec > 0.25f) {
                     float ts = sec - 0.25f;
-                    float capGrow = Mth.m_14036_(ts / 1.35f, 0.0f, 1.0f);
+                    float capGrow = Mth.clamp(ts / 1.35f, 0.0f, 1.0f);
                     // TRUE 3D TOROIDAL VORTEX: poloidal angle rolls up inside -> over top -> down outer rim -> under!
                     float pol = s.phase - ts * s.speed * (0.85f - 0.35f * anvil);
                     float cosP = (float) Math.cos(pol);
@@ -611,37 +611,37 @@ public final class KuangbiaoClientRenderer {
                     p.x = (float) Math.cos(az) * rAxis + windDriftX;
                     p.z = (float) Math.sin(az) * rAxis;
                     // Smooth domed profile so outer torus merges into central cauliflower crown
-                    float domeLift = (1.0f - Mth.m_14036_(rAxis / (capMajorR + capMinorR), 0.0f, 1.0f)) * capMinorR * 0.38f;
+                    float domeLift = (1.0f - Mth.clamp(rAxis / (capMajorR + capMinorR), 0.0f, 1.0f)) * capMinorR * 0.38f;
                     p.y = capCenterY + sinP * minorR * 0.78f + domeLift;
                     p.size = (9.5f + 13.5f * (float) Math.pow(Math.min(1.0f, ts / 7.0f), 0.55)) * s.sizeScale * (0.90f + 0.22f * Math.max(0.0f, sinP));
                     p.spin = s.spinInit + ts * s.spinRate;
 
-                    float topLight = Mth.m_14036_((sinP + 1.0f) * 0.5f, 0.0f, 1.0f);
+                    float topLight = Mth.clamp((sinP + 1.0f) * 0.5f, 0.0f, 1.0f);
                     float sunSide = 0.84f + 0.20f * (float) (Math.cos(az) * 0.6 + Math.sin(az) * 0.4);
-                    float fireGlow = heat * Mth.m_14036_((0.35f - sinP * 0.65f) * (1.15f - cosP * 0.45f), 0.0f, 1.0f);
+                    float fireGlow = heat * Mth.clamp((0.35f - sinP * 0.65f) * (1.15f - cosP * 0.45f), 0.0f, 1.0f);
 
-                    int coolR = Mth.m_14045_((int) (Mth.m_14179_(topLight, 114, 248) * sunSide + (s.tint - 0.5f) * 14), 0, 255);
-                    int coolG = Mth.m_14045_((int) (Mth.m_14179_(topLight, 106, 242) * sunSide + (s.tint - 0.5f) * 12), 0, 255);
-                    int coolB = Mth.m_14045_((int) (Mth.m_14179_(topLight, 102, 234) * sunSide + (s.tint - 0.5f) * 10), 0, 255);
+                    int coolR = Mth.clamp((int) (Mth.lerp(topLight, 114, 248) * sunSide + (s.tint - 0.5f) * 14), 0, 255);
+                    int coolG = Mth.clamp((int) (Mth.lerp(topLight, 106, 242) * sunSide + (s.tint - 0.5f) * 12), 0, 255);
+                    int coolB = Mth.clamp((int) (Mth.lerp(topLight, 102, 234) * sunSide + (s.tint - 0.5f) * 10), 0, 255);
 
-                    p.r = Mth.m_14045_((int) Mth.m_14179_(fireGlow, coolR, 255), 0, 255);
-                    p.g = Mth.m_14045_((int) Mth.m_14179_(fireGlow, coolG, 156 + s.tint * 52), 0, 255);
-                    p.b = Mth.m_14045_((int) Mth.m_14179_(fireGlow, coolB, 56 + s.tint * 30), 0, 255);
+                    p.r = Mth.clamp((int) Mth.lerp(fireGlow, coolR, 255), 0, 255);
+                    p.g = Mth.clamp((int) Mth.lerp(fireGlow, coolG, 156 + s.tint * 52), 0, 255);
+                    p.b = Mth.clamp((int) Mth.lerp(fireGlow, coolB, 56 + s.tint * 30), 0, 255);
                     p.a = (int) (capGrow * fade * (212.0f + s.tint * 36.0f));
                     visible = p.a > 5;
                 }
             } else if (s.role == PuffSeed.ROLE_CROWN) {
                 if (sec > 0.22f) {
                     float ts = sec - 0.22f;
-                    float capGrow = Mth.m_14036_(ts / 1.30f, 0.0f, 1.0f);
+                    float capGrow = Mth.clamp(ts / 1.30f, 0.0f, 1.0f);
                     // Dense boiling dome filling r = 0..capMajorR*1.05 so the top of the mushroom cloud is 100% cohesive & full
                     float rDisk = capMajorR * 1.05f * s.radialScale;
                     float az = s.azimuth + ts * 0.06f;
                     // Parabolic cauliflower dome profile: highest in center, curving cleanly down to outer shoulder
-                    float normR = Mth.m_14036_(s.radialScale, 0.0f, 1.0f);
+                    float normR = Mth.clamp(s.radialScale, 0.0f, 1.0f);
                     float domeTop = (1.0f - normR * normR * 0.65f) * capMinorR * 1.15f;
                     float boil = (float) Math.sin(s.phase * 6.28f + ts * s.speed * 2.2f) * 2.0f;
-                    float yOff = Mth.m_14179_(s.phase, -capMinorR * 0.18f, domeTop) + boil;
+                    float yOff = Mth.lerp(s.phase, -capMinorR * 0.18f, domeTop) + boil;
 
                     p.x = (float) Math.cos(az) * rDisk + windDriftX;
                     p.z = (float) Math.sin(az) * rDisk;
@@ -649,18 +649,18 @@ public final class KuangbiaoClientRenderer {
                     p.size = (10.5f + 14.0f * (float) Math.pow(Math.min(1.0f, ts / 7.0f), 0.55)) * s.sizeScale;
                     p.spin = s.spinInit + ts * s.spinRate;
 
-                    float topLight = Mth.m_14036_(s.phase * 0.85f + 0.15f, 0.0f, 1.0f);
+                    float topLight = Mth.clamp(s.phase * 0.85f + 0.15f, 0.0f, 1.0f);
                     float sunSide = 0.86f + 0.18f * (float) (Math.cos(az) * 0.6 + Math.sin(az) * 0.4);
                     // Lower inner core glows fiercely orange-gold from the rising fireball
-                    float fireGlow = heat * Mth.m_14036_(1.1f - s.phase * 1.35f, 0.0f, 1.0f);
+                    float fireGlow = heat * Mth.clamp(1.1f - s.phase * 1.35f, 0.0f, 1.0f);
 
-                    int coolR = Mth.m_14045_((int) (Mth.m_14179_(topLight, 138, 252) * sunSide), 0, 255);
-                    int coolG = Mth.m_14045_((int) (Mth.m_14179_(topLight, 130, 247) * sunSide), 0, 255);
-                    int coolB = Mth.m_14045_((int) (Mth.m_14179_(topLight, 124, 240) * sunSide), 0, 255);
+                    int coolR = Mth.clamp((int) (Mth.lerp(topLight, 138, 252) * sunSide), 0, 255);
+                    int coolG = Mth.clamp((int) (Mth.lerp(topLight, 130, 247) * sunSide), 0, 255);
+                    int coolB = Mth.clamp((int) (Mth.lerp(topLight, 124, 240) * sunSide), 0, 255);
 
-                    p.r = Mth.m_14045_((int) Mth.m_14179_(fireGlow, coolR, 255), 0, 255);
-                    p.g = Mth.m_14045_((int) Mth.m_14179_(fireGlow, coolG, 185 + s.tint * 48), 0, 255);
-                    p.b = Mth.m_14045_((int) Mth.m_14179_(fireGlow, coolB, 78 + s.tint * 35), 0, 255);
+                    p.r = Mth.clamp((int) Mth.lerp(fireGlow, coolR, 255), 0, 255);
+                    p.g = Mth.clamp((int) Mth.lerp(fireGlow, coolG, 185 + s.tint * 48), 0, 255);
+                    p.b = Mth.clamp((int) Mth.lerp(fireGlow, coolB, 78 + s.tint * 35), 0, 255);
                     p.a = (int) (capGrow * fade * (222.0f + s.tint * 30.0f));
                     visible = p.a > 5;
                 }
@@ -679,7 +679,7 @@ public final class KuangbiaoClientRenderer {
         List<RenderPuff> active = scratch.subList(0, activeCount);
         active.sort(Comparator.comparingDouble((RenderPuff a) -> -a.distSq));
 
-        VertexConsumer vcPuff = buffers.m_6299_(PUFF_TYPE);
+        VertexConsumer vcPuff = buffers.getBuffer(PUFF_TYPE);
         for (int i = 0; i < activeCount; i++) {
             RenderPuff p = active.get(i);
             drawBillboardPuff(vcPuff, pose, p.x, p.y, p.z, p.size, p.spin, camRight, camUp, p.r, p.g, p.b, p.a);
@@ -787,9 +787,9 @@ public final class KuangbiaoClientRenderer {
                 // Directional sunlight from upper-southeast (+X, +Y, +Z) for rich 3D volume
                 float sunDot = (float) (Math.cos(aMid) * 0.55 + Math.sin(aMid) * 0.45) * (float) Math.cos((phi0 + phi1) * 0.5);
                 float dirBoost = 0.86f + 0.20f * sunDot;
-                int r = Mth.m_14045_((int) (Mth.m_14179_(vShade, botR, topR) * dirBoost), 0, 255);
-                int g = Mth.m_14045_((int) (Mth.m_14179_(vShade, botG, topG) * dirBoost), 0, 255);
-                int b = Mth.m_14045_((int) (Mth.m_14179_(vShade, botB, topB) * dirBoost), 0, 255);
+                int r = Mth.clamp((int) (Mth.lerp(vShade, botR, topR) * dirBoost), 0, 255);
+                int g = Mth.clamp((int) (Mth.lerp(vShade, botG, topG) * dirBoost), 0, 255);
+                int b = Mth.clamp((int) (Mth.lerp(vShade, botB, topB) * dirBoost), 0, 255);
 
                 float b0 = 1.0f + 0.06f * (float) Math.sin(a0 * 3.0 + phi0 * 2.0);
                 float b1 = 1.0f + 0.06f * (float) Math.sin(a1 * 3.0 + phi0 * 2.0);
@@ -840,9 +840,9 @@ public final class KuangbiaoClientRenderer {
             float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
             // Directional shading around column circumference for depth
             float light = 0.82f + 0.18f * (c0 * 0.7f + s0 * 0.7f);
-            int lr = Mth.m_14045_((int) (r * light), 0, 255);
-            int lg = Mth.m_14045_((int) (g * light), 0, 255);
-            int lb = Mth.m_14045_((int) (b * light), 0, 255);
+            int lr = Mth.clamp((int) (r * light), 0, 255);
+            int lg = Mth.clamp((int) (g * light), 0, 255);
+            int lb = Mth.clamp((int) (b * light), 0, 255);
             quad(vc, pose, c0 * r0 * w0, y0, s0 * r0 * w0, c1 * r0 * w1, y0, s1 * r0 * w1,
                     c1 * r1 * w1, y1, s1 * r1 * w1, c0 * r1 * w0, y1, s0 * r1 * w0, lr, lg, lb, a);
         }
@@ -929,12 +929,12 @@ public final class KuangbiaoClientRenderer {
     private static void vtx(VertexConsumer vc, PoseStack.Pose pose,
                             float x, float y, float z, float u, float v,
                             int r, int g, int b, int a, Vector3f n) {
-        vc.m_252986_(pose.m_252922_(), x, y, z)
-                .m_6122_(r, g, b, a)
-                .m_7421_(u, v)
-                .m_86008_(OverlayTexture.f_118083_)
-                .m_85969_(LightTexture.f_173040_)
-                .m_252939_(pose.m_252943_(), n.x, n.y, n.z)
-                .m_5752_();
+        vc.vertex(pose.pose(), x, y, z)
+                .color(r, g, b, a)
+                .uv(u, v)
+                .overlayCoords(OverlayTexture.NO_OVERLAY)
+                .uv2(LightTexture.FULL_BRIGHT)
+                .normal(pose.normal(), n.x, n.y, n.z)
+                .endVertex();
     }
 }

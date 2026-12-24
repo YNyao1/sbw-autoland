@@ -43,100 +43,100 @@ public class AirdropRadioItem extends Item {
     }
 
     public static boolean isQrfMode(ItemStack stack) {
-        if (!stack.m_41782_() || !stack.m_41783_().m_128441_(MODE_TAG)) return true; // 默认快反模式
-        return stack.m_41783_().m_128471_(MODE_TAG);
+        if (!stack.hasTag() || !stack.getTag().contains(MODE_TAG)) return true; // 默认快反模式
+        return stack.getTag().getBoolean(MODE_TAG);
     }
 
     private static void setQrfMode(ItemStack stack, boolean qrf) {
-        stack.m_41784_().m_128379_(MODE_TAG, qrf);
+        stack.getOrCreateTag().putBoolean(MODE_TAG, qrf);
     }
 
     @Override
-    public InteractionResult m_6225_(UseOnContext ctx) {
-        Player player = ctx.m_43723_();
-        Level level = ctx.m_43725_();
+    public InteractionResult useOn(UseOnContext ctx) {
+        Player player = ctx.getPlayer();
+        Level level = ctx.getLevel();
         if (player == null) return InteractionResult.PASS;
-        ItemStack stack = ctx.m_43722_();
+        ItemStack stack = ctx.getItemInHand();
 
-        if (player.m_6144_()) {
-            if (!level.f_46443_ && player instanceof ServerPlayer sp) {
+        if (player.isShiftKeyDown()) {
+            if (!level.isClientSide && player instanceof ServerPlayer sp) {
                 AirdropSortieManager.abortAll(sp);
                 playRadio(sp, 0.75f);
             }
-            return InteractionResult.m_19078_(level.f_46443_);
+            return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
-        BlockPos pos = ctx.m_8083_();
-        if (!level.f_46443_ && player instanceof ServerPlayer sp) {
+        BlockPos pos = ctx.getClickedPos();
+        if (!level.isClientSide && player instanceof ServerPlayer sp) {
             boolean qrf = isQrfMode(stack);
-            double tx = pos.m_123341_() + 0.5;
-            double ty = pos.m_123342_() + 1.0;
-            double tz = pos.m_123343_() + 0.5;
+            double tx = pos.getX() + 0.5;
+            double ty = pos.getY() + 1.0;
+            double tz = pos.getZ() + 0.5;
             AirdropSortieManager.requestAirdrop(sp, tx, ty, tz, false, qrf,
                     AirdropSortieManager.defaultAirbaseIndex(tx, tz));
             spawnBeacon((ServerLevel) level, tx, ty, tz, qrf);
             playRadio(sp, qrf ? 1.35f : 1.05f);
         }
-        return InteractionResult.m_19078_(level.f_46443_);
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> m_7203_(Level level, Player player, InteractionHand hand) {
-        ItemStack stack = player.m_21120_(hand);
-        if (player.m_6144_()) {
-            if (!level.f_46443_ && player instanceof ServerPlayer sp) {
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (player.isShiftKeyDown()) {
+            if (!level.isClientSide && player instanceof ServerPlayer sp) {
                 boolean next = !isQrfMode(stack);
                 setQrfMode(stack, next);
-                sp.m_5661_(Component.m_237113_(next
+                sp.displayClientMessage(Component.literal(next
                         ? "§b[空降呼叫电台] 切换模式 -> §e快反空投 (QRF · 高空快反切入)"
                         : "§6[空降呼叫电台] 切换模式 -> §e常规空投 (Regular · 全程实景飞行)"), true);
                 playRadio(sp, next ? 1.4f : 1.0f);
             }
-            return InteractionResultHolder.m_19090_(stack);
+            return InteractionResultHolder.success(stack);
         }
 
         // 远距离 600 格射线标点呼叫空投
-        if (!level.f_46443_ && player instanceof ServerPlayer sp) {
-            Vec3 eye = sp.m_146892_();
-            Vec3 end = eye.m_82549_(sp.m_20154_().m_82490_(600.0));
-            BlockHitResult hit = level.m_45547_(new ClipContext(
+        if (!level.isClientSide && player instanceof ServerPlayer sp) {
+            Vec3 eye = sp.getEyePosition();
+            Vec3 end = eye.add(sp.getLookAngle().scale(600.0));
+            BlockHitResult hit = level.clip(new ClipContext(
                     eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, sp));
-            if (hit.m_6662_() == HitResult.Type.MISS) {
-                sp.m_5661_(Component.m_237113_("§c[空降呼叫电台] 600m 内未锁定地面，请对准地面标点！"), true);
-                return InteractionResultHolder.m_19098_(stack);
+            if (hit.getType() == HitResult.Type.MISS) {
+                sp.displayClientMessage(Component.literal("§c[空降呼叫电台] 600m 内未锁定地面，请对准地面标点！"), true);
+                return InteractionResultHolder.pass(stack);
             }
-            Vec3 pt = hit.m_82450_();
+            Vec3 pt = hit.getLocation();
             boolean qrf = isQrfMode(stack);
-            AirdropSortieManager.requestAirdrop(sp, pt.f_82479_, pt.f_82480_, pt.f_82481_, false, qrf,
-                    AirdropSortieManager.defaultAirbaseIndex(pt.f_82479_, pt.f_82481_));
-            spawnBeacon((ServerLevel) level, pt.f_82479_, pt.f_82480_ + 0.5, pt.f_82481_, qrf);
+            AirdropSortieManager.requestAirdrop(sp, pt.x, pt.y, pt.z, false, qrf,
+                    AirdropSortieManager.defaultAirbaseIndex(pt.x, pt.z));
+            spawnBeacon((ServerLevel) level, pt.x, pt.y + 0.5, pt.z, qrf);
             playRadio(sp, qrf ? 1.35f : 1.05f);
         }
-        return InteractionResultHolder.m_19090_(stack);
+        return InteractionResultHolder.success(stack);
     }
 
     private static void spawnBeacon(ServerLevel level, double x, double y, double z, boolean qrf) {
         DustParticleOptions dust = qrf ? BEACON_QRF : BEACON_REGULAR;
         for (int i = 0; i < 18; i++) {
             double ang = (Math.PI * 2.0 * i) / 18.0;
-            level.m_8767_(dust, x + Math.cos(ang) * 1.4, y + 0.2, z + Math.sin(ang) * 1.4, 1, 0, 0.08, 0, 0);
+            level.sendParticles(dust, x + Math.cos(ang) * 1.4, y + 0.2, z + Math.sin(ang) * 1.4, 1, 0, 0.08, 0, 0);
         }
         for (int h = 0; h < 8; h++) {
-            level.m_8767_(dust, x, y + h * 1.2, z, 2, 0.15, 0.2, 0.15, 0);
+            level.sendParticles(dust, x, y + h * 1.2, z, 2, 0.15, 0.2, 0.15, 0);
         }
     }
 
     private static void playRadio(ServerPlayer sp, float pitch) {
-        sp.m_284548_().m_5594_(null, sp.m_20183_(), SoundEvents.f_12513_, SoundSource.PLAYERS, 0.6f, pitch);
+        sp.serverLevel().playSound(null, sp.blockPosition(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 0.6f, pitch);
     }
 
     @Override
-    public void m_7373_(ItemStack stack, Level level, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, Level level, List<Component> tooltip, TooltipFlag flag) {
         boolean qrf = isQrfMode(stack);
-        tooltip.add(Component.m_237113_("当前模式：" + (qrf ? "快反空投 (QRF · 高空快反切入)" : "常规空投 (Regular · 全程实景飞行)"))
-                .m_130940_(qrf ? ChatFormatting.AQUA : ChatFormatting.GOLD));
-        tooltip.add(Component.m_237113_("右键地面 / 远距瞄准地面：呼叫最近空港 C-130 无人空投").m_130940_(ChatFormatting.GREEN));
-        tooltip.add(Component.m_237113_("潜行 + 右键空气：切换 快反 / 常规 呼叫模式").m_130940_(ChatFormatting.YELLOW));
-        tooltip.add(Component.m_237113_("潜行 + 右键地面：中止并回收当前空投 C-130").m_130940_(ChatFormatting.GRAY));
+        tooltip.add(Component.literal("当前模式：" + (qrf ? "快反空投 (QRF · 高空快反切入)" : "常规空投 (Regular · 全程实景飞行)"))
+                .withStyle(qrf ? ChatFormatting.AQUA : ChatFormatting.GOLD));
+        tooltip.add(Component.literal("右键地面 / 远距瞄准地面：呼叫最近空港 C-130 无人空投").withStyle(ChatFormatting.GREEN));
+        tooltip.add(Component.literal("潜行 + 右键空气：切换 快反 / 常规 呼叫模式").withStyle(ChatFormatting.YELLOW));
+        tooltip.add(Component.literal("潜行 + 右键地面：中止并回收当前空投 C-130").withStyle(ChatFormatting.GRAY));
     }
 }

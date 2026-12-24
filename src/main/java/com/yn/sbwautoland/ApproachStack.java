@@ -128,7 +128,7 @@ public final class ApproachStack {
         if (distToRabbit > 120.0) {
             speed = 2.0; // Rapidly join the slot from transit
         } else {
-            speed = Mth.m_14008_(RING_SPEED + forwardGap * 0.008, 0.92, 1.85);
+            speed = Mth.clamp(RING_SPEED + forwardGap * 0.008, 0.92, 1.85);
         }
         return new double[]{aim[0], aim[1], speed};
     }

@@ -30,7 +30,7 @@ public class VehicleEngineUtilsMixin {
             // Native liftOffset -= .0005 while the plane is nose-down but still rising.
             // Prevent sustained negative lift when levelling off after a climb.
             if (vehicle.getLiftOffset() < -0.0005f) vehicle.setLiftOffset(-0.0005f);
-        } else if ("dragonrise_reforge:f14".equals(EntityType.m_20613_(vehicle.m_6095_()).toString())) {
+        } else if ("dragonrise_reforge:f14".equals(EntityType.getKey(vehicle.getType()).toString())) {
             engineInfo.setIncrement(1.0f);
             engineInfo.setLiftSpeed(1.45f);
         }
@@ -39,7 +39,7 @@ public class VehicleEngineUtilsMixin {
     @Inject(method = "aircraftLoiter", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private static void sbwAutoLand$onAircraftLoiter(VehicleEntity vehicle, CallbackInfo ci) {
         // Suppress vanilla circular loiter whenever our AutoLand / Racetrack / Taxi / Takeoff task is active
-        if (AutoLandController.hasActiveTask(vehicle.m_19879_())) {
+        if (AutoLandController.hasActiveTask(vehicle.getId())) {
             ci.cancel();
         }
     }

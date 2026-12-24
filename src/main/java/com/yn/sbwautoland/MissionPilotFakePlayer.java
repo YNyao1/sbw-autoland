@@ -42,37 +42,37 @@ public class MissionPilotFakePlayer extends ServerPlayer {
             GameType gameMode,
             boolean flying) {
         if (server == null || username == null || username.isBlank()) return null;
-        ServerLevel level = server.m_129880_(dimension);
+        ServerLevel level = server.getLevel(dimension);
         if (level == null) return null;
 
         UUID uuid = UUID.nameUUIDFromBytes(("SBW_PILOT:" + username).getBytes(StandardCharsets.UTF_8));
         GameProfile profile = new GameProfile(uuid, username);
         MissionPilotFakePlayer pilot = new MissionPilotFakePlayer(server, level, profile);
         NoOpConnection conn = new NoOpConnection(PacketFlow.SERVERBOUND);
-        pilot.f_8906_ = new NoOpPacketListener(server, conn, pilot);
+        pilot.connection = new NoOpPacketListener(server, conn, pilot);
 
-        pilot.m_7678_(pos.f_82479_, pos.f_82480_, pos.f_82481_, (float) yaw, (float) pitch);
-        pilot.m_5616_((float) yaw);
-        pilot.m_143403_(gameMode);
-        pilot.m_20331_(true);
-        pilot.m_6842_(true);
-        pilot.m_6853_(false);
+        pilot.moveTo(pos.x, pos.y, pos.z, (float) yaw, (float) pitch);
+        pilot.setYHeadRot((float) yaw);
+        pilot.setGameMode(gameMode);
+        pilot.setInvulnerable(true);
+        pilot.setInvisible(true);
+        pilot.setOnGround(false);
 
-        level.m_8834_(pilot);
+        level.addNewPlayer(pilot);
         return pilot;
     }
 
     @Override
-    public void m_8119_() {
+    public void tick() {
         if (disconnected) return;
         // Keep entity tick lightweight; aircraft flight is driven directly by AutoLandController.
-        if (this.m_20202_() != null) {
-            this.m_20256_(Vec3.f_82478_);
+        if (this.getVehicle() != null) {
+            this.setDeltaMovement(Vec3.ZERO);
         }
     }
 
     @Override
-    public boolean m_6469_(DamageSource source, float amount) {
+    public boolean hurt(DamageSource source, float amount) {
         // Unmanned mission pilots are invulnerable to stray damage while piloting.
         return false;
     }
@@ -81,17 +81,17 @@ public class MissionPilotFakePlayer extends ServerPlayer {
         if (disconnected) return;
         disconnected = true;
         try {
-            this.m_8127_();
+            this.stopRiding();
         } catch (Throwable ignored) {
         }
         try {
-            if (this.m_9236_() instanceof ServerLevel sl) {
-                sl.m_143261_(this, Entity.RemovalReason.DISCARDED);
+            if (this.level() instanceof ServerLevel sl) {
+                sl.removePlayerImmediately(this, Entity.RemovalReason.DISCARDED);
             } else {
-                this.m_146870_();
+                this.discard();
             }
         } catch (Throwable ignored) {
-            this.m_146870_();
+            this.discard();
         }
     }
 
@@ -101,32 +101,32 @@ public class MissionPilotFakePlayer extends ServerPlayer {
         }
 
         @Override
-        public void m_129512_(Packet<?> packet) {
+        public void send(Packet<?> packet) {
         }
 
         @Override
-        public void m_243124_(Packet<?> packet, PacketSendListener listener) {
+        public void send(Packet<?> packet, PacketSendListener listener) {
         }
 
         @Override
-        public void m_129507_(Component reason) {
+        public void disconnect(Component reason) {
         }
 
         @Override
-        public void m_129540_() {
+        public void setReadOnly() {
         }
 
         @Override
-        public void m_129541_() {
+        public void handleDisconnection() {
         }
 
         @Override
-        public boolean m_129536_() {
+        public boolean isConnected() {
             return true;
         }
 
         @Override
-        public boolean m_129537_() {
+        public boolean isConnecting() {
             return false;
         }
     }
@@ -137,15 +137,15 @@ public class MissionPilotFakePlayer extends ServerPlayer {
         }
 
         @Override
-        public void m_9829_(Packet<?> packet) {
+        public void send(Packet<?> packet) {
         }
 
         @Override
-        public void m_9933_() {
+        public void tick() {
         }
 
         @Override
-        public void m_9942_(Component reason) {
+        public void disconnect(Component reason) {
         }
     }
 }

@@ -3,6 +3,7 @@
   "minVersion": "0.8",
   "package": "com.yn.sbwautoland.mixin",
   "compatibilityLevel": "JAVA_17",
+  "refmap": "sbw_autoland.refmap.json",
   "mixins": [
     "VehicleEngineUtilsMixin",
     "C130VehicleMixin",

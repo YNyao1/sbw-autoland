@@ -9,7 +9,12 @@ import com.atsuishio.superbwarfare.tools.CustomExplosion;
 
 @Mixin(value = CustomExplosion.class, remap = false)
 public abstract class MissionCustomBlastMixin {
-    @Inject(method = {"m_46061_()V","m_46075_(Z)V","explodeBlocks()V","processBlockList(Ljava/util/Collection;)V"}, at=@At("HEAD"), cancellable=true, require=4)
+    @Inject(method = {"explode()V", "finalizeExplosion(Z)V"}, at = @At("HEAD"), cancellable = true, require = 2, remap = true)
+    private void sbw$MissionCustomBlastVanilla(CallbackInfo ci){
+        if(EngagementPolicy.deny((net.minecraft.world.level.Explosion)(Object)this))ci.cancel();
+    }
+
+    @Inject(method = {"explodeBlocks()V", "processBlockList(Ljava/util/Collection;)V"}, at = @At("HEAD"), cancellable = true, require = 2, remap = false)
     private void sbw$MissionCustomBlastMixin(CallbackInfo ci){
         if(EngagementPolicy.deny((net.minecraft.world.level.Explosion)(Object)this))ci.cancel();
     }

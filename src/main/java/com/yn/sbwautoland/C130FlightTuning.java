@@ -18,8 +18,8 @@ public final class C130FlightTuning {
     private C130FlightTuning() {}
 
     public static boolean isC130(VehicleEntity vehicle) {
-        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(vehicle.m_6095_());
-        return id != null && "ashvehicle".equals(id.m_135827_()) && "c130".equals(id.m_135815_());
+        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(vehicle.getType());
+        return id != null && "ashvehicle".equals(id.getNamespace()) && "c130".equals(id.getPath());
     }
 
     public static void apply(VehicleEntity vehicle, EngineInfo.Aircraft engine) {
@@ -27,7 +27,7 @@ public final class C130FlightTuning {
 
         // SBW deserializes and caches an EngineInfo instance on each VehicleEntity.
         // Apply after data loading, immediately before the native engine reads it.
-        Vec3 velocity = vehicle.m_20184_();
+        Vec3 velocity = vehicle.getDeltaMovement();
         engine.setSpeedRate(SPEED_RATE);
         engine.setIncrement(INCREMENT);
         engine.setDecrement(0.7f);
@@ -35,15 +35,15 @@ public final class C130FlightTuning {
         engine.setYawSpeed(0.9f);
         engine.setRollSpeed(0.2f);
         engine.setLiftSpeed(LIFT_SPEED);
-        engine.setClampPitch(pitchLimit(velocity.m_165924_()));
+        engine.setClampPitch(pitchLimit(velocity.horizontalDistance()));
         engine.setClampRoll(45.0f);
 
         if (vehicle.isWreck() || vehicle.getHealth() <= 0.1f * vehicle.getMaxHealth()
-                || vehicle.m_146895_() == null || vehicle.isInFluidType()
-                || AutoLandController.hasActiveTask(vehicle.m_19879_())) return;
+                || vehicle.getFirstPassenger() == null || vehicle.isInFluidType()
+                || AutoLandController.hasActiveTask(vehicle.getId())) return;
 
-        boolean grounded = vehicle.m_20096_();
-        float pitch = vehicle.m_146909_();
+        boolean grounded = vehicle.onGround();
+        float pitch = vehicle.getXRot();
         float mouseY = vehicle.getMouseMoveSpeedY();
         // Small residual mouse speeds are neutral for this transport aircraft.
         if (mouseY != 0 && Math.abs(mouseY) <= 0.15f) {
@@ -60,13 +60,13 @@ public final class C130FlightTuning {
                 || vehicle.getPower() < 0.55f
                 || vehicle.getEnergy() <= Math.abs(vehicle.getPower()) * engine.getEnergyCostRate()) return;
 
-        double yaw = Math.toRadians(vehicle.m_146908_());
-        double forwardSpeed = -Math.sin(yaw) * velocity.f_82479_ + Math.cos(yaw) * velocity.f_82481_;
+        double yaw = Math.toRadians(vehicle.getYRot());
+        double forwardSpeed = -Math.sin(yaw) * velocity.x + Math.cos(yaw) * velocity.z;
         boolean pull = mouseY < -0.15f;
         boolean fullThrottleRoll = mouseY <= 0 && vehicle.forwardInputDown()
                 && vehicle.getPower() >= 0.8f && forwardSpeed >= 1.15;
         if (pull || fullThrottleRoll) {
-            vehicle.m_146926_(groundPitch(pitch, forwardSpeed, mouseY));
+            vehicle.setXRot(groundPitch(pitch, forwardSpeed, mouseY));
         }
     }
 

@@ -2,7 +2,6 @@ package com.yn.sbwautoland.mixin;
 
 import com.atsuishio.superbwarfare.entity.vehicle.base.VehicleEntity;
 import com.atsuishio.superbwarfare.data.gun.GunData;
-import com.yn.sbwautoland.ClientBridge;
 import com.yn.sbwautoland.KuangbiaoNukeManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -34,14 +33,13 @@ public abstract class KuangbiaoWeaponMixin {
 
     @Unique
     private boolean sbwautoland$loaded(VehicleEntity self) {
-        return self.m_9236_().f_46443_ ? ClientBridge.mounted(self.m_19879_())
-                : KuangbiaoNukeManager.isQ5Loaded(self);
+        return KuangbiaoNukeManager.isQ5LoadedClientSafe(self);
     }
 
     @Unique
     private void sbwautoland$release(VehicleEntity self, LivingEntity living) {
-        if (!self.m_9236_().f_46443_ && living instanceof ServerPlayer sp && self.getSeatIndex(sp) == 0) {
-            long now = self.m_9236_().m_46467_();
+        if (!self.level().isClientSide && living instanceof ServerPlayer sp && self.getSeatIndex(sp) == 0) {
+            long now = self.level().getGameTime();
             if (now - sbwautoland$lastNukeClickTick >= 10L) {
                 sbwautoland$lastNukeClickTick = now;
                 KuangbiaoNukeManager.handleManualRelease(sp);
@@ -80,7 +78,7 @@ public abstract class KuangbiaoWeaponMixin {
     private void sbwautoland$canShoot(LivingEntity living, CallbackInfoReturnable<Boolean> cir) {
         VehicleEntity self = (VehicleEntity) (Object) this;
         if (sbwautoland$selected(self, living)) {
-            cir.setReturnValue(!self.isWreck() && sbwautoland$loaded(self) && !self.m_20096_());
+            cir.setReturnValue(!self.isWreck() && sbwautoland$loaded(self) && !self.onGround());
         }
     }
 
@@ -108,7 +106,7 @@ public abstract class KuangbiaoWeaponMixin {
     private void sbwautoland$ammoHud(GunData gun, Player player, CallbackInfoReturnable<Component> cir) {
         VehicleEntity self = (VehicleEntity) (Object) this;
         if (sbwautoland$selected(self, player)) {
-            cir.setReturnValue(Component.m_237113_("狂飙一号 " + (sbwautoland$loaded(self) ? "1/1" : "0/1")));
+            cir.setReturnValue(Component.literal("狂飙一号 " + (sbwautoland$loaded(self) ? "1/1" : "0/1")));
         }
     }
 }

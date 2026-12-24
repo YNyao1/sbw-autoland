@@ -9,7 +9,7 @@ import net.minecraftforge.event.server.ServerStoppingEvent;
 
 /** Transient level-31 region tickets. Never touches the world's persisted /forceload list. */
 final class ChunkForceLoadManager {
-    private static final TicketType<Long> TYPE=TicketType.m_9462_("sbw_autoland:c2",Long::compare);
+    private static final TicketType<Long> TYPE=TicketType.create("sbw_autoland:c2",Long::compare);
     private static final Map<ServerLevel,World> worlds=new IdentityHashMap<>();
     private static final class World {
         final ServerLevel level;
@@ -26,7 +26,7 @@ final class ChunkForceLoadManager {
         }
         void remove(long key){
             try{
-                level.m_7726_().m_8438_(TYPE,new ChunkPos(key),2,key);
+                level.getChunkSource().removeRegionTicket(TYPE,new ChunkPos(key),2,key);
                 cleanup.remove(key);
             }catch(RuntimeException failure){
                 cleanup.add(key);
@@ -40,7 +40,7 @@ final class ChunkForceLoadManager {
                 var q=!urgent.isEmpty()?urgent:!normal.isEmpty()?normal:survey;
                 if(q.isEmpty())return;
                 long key=q.iterator().next();
-                try{level.m_7726_().m_8387_(TYPE,new ChunkPos(key),2,key);}
+                try{level.getChunkSource().addRegionTicket(TYPE,new ChunkPos(key),2,key);}
                 catch(RuntimeException failure){
                     remove(key);
                     SbwAutoLandMod.LOGGER.error("Region ticket activation failed {}",key,failure);
@@ -57,7 +57,7 @@ final class ChunkForceLoadManager {
         int cap = SbwAutoLandConfig.maxForceLoadedChunks();
         int limit = low ? Math.max(64, (int) (cap * 0.6)) : cap;
         if(!w.cleanup.isEmpty() || !C2Policy.fits(w.centers,keys,limit))return null;
-        var id=w.budget.acquire(owner,keys,level.m_46467_());
+        var id=w.budget.acquire(owner,keys,level.getGameTime());
         if(id!=null)for(long k:keys){
             if(w.live.contains(k))continue;
             if(fast){w.normal.remove(k);w.survey.remove(k);w.urgent.add(k);}
@@ -70,23 +70,23 @@ final class ChunkForceLoadManager {
         var w=worlds.get(level);
         return w!=null && w.budget.ready(id,w.live);
     }
-    static boolean loaded(ServerLevel l,int x,int z){return l.m_7726_().m_7131_(x>>4,z>>4)!=null;}
+    static boolean loaded(ServerLevel l,int x,int z){return l.getChunkSource().getChunkNow(x>>4,z>>4)!=null;}
     static int floor(ServerLevel l,int x,int z){
-        return loaded(l,x,z)?l.m_6924_(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,x,z):l.m_151558_();
+        return loaded(l,x,z)?l.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,x,z):l.getMaxBuildHeight();
     }
     static boolean follow(com.atsuishio.superbwarfare.entity.vehicle.base.VehicleEntity v,AutoLandController.Task task){
         var l=task.missionLevel;
-        double x=v.m_20185_(),z=v.m_20189_();
+        double x=v.getX(),z=v.getZ();
         long center=key(x,z);
-        var velocity=v.m_20184_();
-        double speed=Math.hypot(velocity.f_82479_,velocity.f_82481_);
-        double dx=velocity.f_82479_/Math.max(.01,speed),dz=velocity.f_82481_/Math.max(.01,speed);
-        if(task.center!=center || task.corridor==null || l.m_46467_()>=task.nextProbe){
+        var velocity=v.getDeltaMovement();
+        double speed=Math.hypot(velocity.x,velocity.z);
+        double dx=velocity.x/Math.max(.01,speed),dz=velocity.z/Math.max(.01,speed);
+        if(task.center!=center || task.corridor==null || l.getGameTime()>=task.nextProbe){
             Set<Long> keys=new LinkedHashSet<>();
             keys.add(center);
             if(speed>.05){
                 keys.add(key(x+dx*16,z+dz*16));
-                if(!v.m_20096_()){
+                if(!v.onGround()){
                     keys.add(key(x+dx*32,z+dz*32));
                     for(int d=64;d<=128;d+=32)keys.add(key(x+dx*d,z+dz*d));
                 }
@@ -94,17 +94,17 @@ final class ChunkForceLoadManager {
             UUID next=acquire(l,"flight/"+task.aircraftId,keys);
             if(next==null)next=acquire(l,"flight/"+task.aircraftId,List.of(center,key(x+dx*16,z+dz*16)));
             if(next==null)return false;
-            release(l,task.corridor);task.corridor=next;task.center=center;task.nextProbe=l.m_46467_()+20;
+            release(l,task.corridor);task.corridor=next;task.center=center;task.nextProbe=l.getGameTime()+20;
         }
         renew(l,task.corridor);
         return speed<.05 || loaded(l,(int)Math.floor(x+dx*10),(int)Math.floor(z+dz*10));
     }
     static boolean sightline(ServerLevel l,net.minecraft.world.phys.Vec3 from,net.minecraft.world.phys.Vec3 to){
-        double x=to.f_82479_-from.f_82479_,z=to.f_82481_-from.f_82481_;
+        double x=to.x-from.x,z=to.z-from.z;
         int n=1+(int)(Math.hypot(x,z)/4);
         if(n>512)return false;
         for(int i=0;i<=n;i++){
-            int a=(int)Math.floor(from.f_82479_+x*i/n),b=(int)Math.floor(from.f_82481_+z*i/n);
+            int a=(int)Math.floor(from.x+x*i/n),b=(int)Math.floor(from.z+z*i/n);
             if(!loaded(l,a-4,b-4)||!loaded(l,a+4,b+4)||!loaded(l,a-4,b+4)||!loaded(l,a+4,b-4))return false;
         }
         return true;
@@ -119,7 +119,7 @@ final class ChunkForceLoadManager {
         keys.add(key(ap.touchdownX,ap.touchdownZ));
         return acquire(level,"stands",keys);
     }
-    static long key(double x,double z){return ChunkPos.m_45589_((int)Math.floor(x)>>4,(int)Math.floor(z)>>4);}
+    static long key(double x,double z){return ChunkPos.asLong((int)Math.floor(x)>>4,(int)Math.floor(z)>>4);}
     static UUID around(ServerLevel l,String owner,double x,double z,int r){
         Set<Long> keys=new HashSet<>();
         for(int i=-r;i<=r;i++) for(int j=-r;j<=r;j++) keys.add(key(x+16*i,z+16*j));
@@ -127,13 +127,13 @@ final class ChunkForceLoadManager {
     }
     static void renew(ServerLevel l,UUID... ids){
         if(!worlds.containsKey(l))return;
-        for(UUID id:ids) if(id!=null)worlds.get(l).budget.renew(id,l.m_46467_());
+        for(UUID id:ids) if(id!=null)worlds.get(l).budget.renew(id,l.getGameTime());
     }
     static void release(ServerLevel l,UUID id){
         if(id!=null && worlds.containsKey(l))worlds.get(l).budget.release(id);
     }
     static void tick(TickEvent.ServerTickEvent e){
-        if(e.phase==TickEvent.Phase.END)worlds.forEach((l,b)->{b.budget.expire(l.m_46467_());b.pump();});
+        if(e.phase==TickEvent.Phase.END)worlds.forEach((l,b)->{b.budget.expire(l.getGameTime());b.pump();});
     }
     static void stop(ServerStoppingEvent e){
         worlds.values().forEach(b->b.budget.expire(Long.MAX_VALUE));

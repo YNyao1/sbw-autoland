@@ -95,7 +95,7 @@ public final class AirdropSortieManager {
             AirportConfig.Airport ap = all.get(i);
             if (CasMissionManager.parkedHangar(ap, plane) != null) return i;
         }
-        return defaultAirbaseIndex(plane.m_20185_(), plane.m_20189_());
+        return defaultAirbaseIndex(plane.getX(), plane.getZ());
     }
 
     public static boolean isSortieActive(int vehicleId) {
@@ -108,17 +108,17 @@ public final class AirdropSortieManager {
 
     public static ServerPlayer getCommander(int vehicleId) {
         SortieSession s = ACTIVE_SORTIES.get(vehicleId);
-        return s == null ? null : s.level.m_7654_().m_6846_().m_11259_(s.commanderUuid);
+        return s == null ? null : s.level.getServer().getPlayerList().getPlayer(s.commanderUuid);
     }
 
     public static int requestAirdrop(ServerPlayer commander, double x, double y, double z,
                                      boolean autoY, boolean qrf, int airportIndex) {
-        if (commander == null || !(commander.m_9236_() instanceof ServerLevel level)) return 0;
+        if (commander == null || !(commander.level() instanceof ServerLevel level)) return 0;
         if (ACTIVE_SORTIES.size() + CasMissionManager.activeCount() >= SbwAutoLandConfig.maxActiveSorties()) {
             msg(commander, "§c[C-130空投] 已达到最大同时出击数上限 (" + SbwAutoLandConfig.maxActiveSorties() + ")。");
             return 0;
         }
-        if (!Double.isFinite(x+y+z) || Math.abs(x)>29999000 || Math.abs(z)>29999000 || Math.hypot(x-commander.m_20185_(),z-commander.m_20189_())>65536) {
+        if (!Double.isFinite(x+y+z) || Math.abs(x)>29999000 || Math.abs(z)>29999000 || Math.hypot(x-commander.getX(),z-commander.getZ())>65536) {
             msg(commander, "§c[C-130空投] 目标坐标无效。");
             return 0;
         }
@@ -130,8 +130,8 @@ public final class AirdropSortieManager {
         UUID chunks = ChunkForceLoadManager.airport(level,ap,ChunkForceLoadManager.key(x,z));
         if(chunks==null){msg(commander,"§c区块预算不足");return 0;}
         PENDING.add(new PendingCall(
-                commander.m_20148_(), level, new Vec3(x, y, z), autoY, qrf,
-                airportIndex, level.m_46467_() + 10, chunks));
+                commander.getUUID(), level, new Vec3(x, y, z), autoY, qrf,
+                airportIndex, level.getGameTime() + 10, chunks));
         msg(commander, String.format("§b[C-130%s] 已收到落点 (%.0f, %.0f)，正在唤醒 %s 运输机...",
                 qrf ? "快反空投" : "常规空投", x, z, ap.name));
         return 1;
@@ -154,8 +154,8 @@ public final class AirdropSortieManager {
         // 优先选择已经装载步战车/女仆的 C-130；其次优先停在东侧重型停机位/机库的 C-130
         candidates.sort(Comparator
                 .comparingInt((VehicleEntity v) -> AirdropManager.hasPayload(v) ? 0 : 1)
-                .thenComparingDouble(v -> Math.hypot(v.m_20185_() - ap.touchdownX,
-                        v.m_20189_() - ap.touchdownZ)));
+                .thenComparingDouble(v -> Math.hypot(v.getX() - ap.touchdownX,
+                        v.getZ() - ap.touchdownZ)));
 
         VehicleEntity plane = candidates.get(0);
         AirportConfig.Airport.Hangar home = findHomeStand(ap, plane);
@@ -179,12 +179,12 @@ public final class AirdropSortieManager {
     /** 由 AirborneDispatchManager 在步战车自动装上 C-130 后直接放飞该架飞机。 */
     public static boolean launchPreparedPlane(ServerPlayer commander, ServerLevel level, VehicleEntity plane,
                                               Vec3 target, boolean qrf) {
-        return launchPreparedPlane(commander == null ? null : commander.m_20148_(), commander, level, plane, target, qrf);
+        return launchPreparedPlane(commander == null ? null : commander.getUUID(), commander, level, plane, target, qrf);
     }
 
     public static boolean launchPreparedPlane(UUID commanderUuid, ServerPlayer commander, ServerLevel level,
                                               VehicleEntity plane, Vec3 target, boolean qrf) {
-        if (level == null || plane == null || !plane.m_6084_()) return false;
+        if (level == null || plane == null || !plane.isAlive()) return false;
         AirportConfig.Airport ap = AirportConfig.getAirport(findAirportFor(level, plane));
         if (ap == null) return false;
         AirportConfig.Airport.Hangar home = findHomeStand(ap, plane);
@@ -192,19 +192,19 @@ public final class AirdropSortieManager {
     }
 
     static boolean validPilot(VehicleEntity v){
-        var s=ACTIVE_SORTIES.get(v.m_19879_());
-        return s!=null && s.level==v.m_9236_() && s.fakePlayer.m_6084_() && !s.fakePlayer.m_213877_()
-            && v.getNthEntity(0)==s.fakePlayer && s.fakePlayer.m_20202_()==v && AutoLandController.task(v)!=null;
+        var s=ACTIVE_SORTIES.get(v.getId());
+        return s!=null && s.level==v.level() && s.fakePlayer.isAlive() && !s.fakePlayer.isRemoved()
+            && v.getNthEntity(0)==s.fakePlayer && s.fakePlayer.getVehicle()==v && AutoLandController.task(v)!=null;
     }
     static boolean isReadyC130(VehicleEntity v) {return available(v,false);}
     private static boolean available(VehicleEntity v,boolean prepared) {
-        if (v == null || !v.m_6084_() || v.isWreck() || !AirdropManager.isC130Public(v)) return false;
-        if (!prepared && UnitRegistry.busy(v) || AutoLandController.hasActiveTask(v.m_19879_()) || ACTIVE_SORTIES.containsKey(v.m_19879_())
-                || CasMissionManager.isUnmannedCas(v.m_19879_())) return false;
+        if (v == null || !v.isAlive() || v.isWreck() || !AirdropManager.isC130Public(v)) return false;
+        if (!prepared && UnitRegistry.busy(v) || AutoLandController.hasActiveTask(v.getId()) || ACTIVE_SORTIES.containsKey(v.getId())
+                || CasMissionManager.isUnmannedCas(v.getId())) return false;
         // 驾驶位 (seat 0) 必须空闲；允许后舱坐着伞兵女仆或货舱系留步战车！
         if (v.getNthEntity(0) != null || AirdropManager.manifest(v)==null || AirdropManager.isDropSequenceActive(v)) return false;
-        Vec3 vel = v.m_20184_();
-        return Math.hypot(vel.f_82479_, vel.f_82481_) < 0.2 && Math.abs(vel.f_82480_) < 0.2;
+        Vec3 vel = v.getDeltaMovement();
+        return Math.hypot(vel.x, vel.z) < 0.2 && Math.abs(vel.y) < 0.2;
     }
 
     private static AirportConfig.Airport.Hangar findHomeStand(AirportConfig.Airport ap, VehicleEntity plane) {
@@ -213,14 +213,14 @@ public final class AirdropSortieManager {
         if (ap.hangars == null || ap.hangars.isEmpty()) return null;
         return ap.hangars.stream()
                 .filter(h -> "heavy".equals(h.size))
-                .min(Comparator.comparingDouble(h -> Math.hypot(plane.m_20185_() - h.parkX, plane.m_20189_() - h.parkZ)))
+                .min(Comparator.comparingDouble(h -> Math.hypot(plane.getX() - h.parkX, plane.getZ() - h.parkZ)))
                 .orElse(ap.hangars.get(0));
     }
 
     static boolean launch(ServerPlayer commander, ServerLevel level, VehicleEntity plane,
                                   AirportConfig.Airport ap, AirportConfig.Airport.Hangar home,
                                   Vec3 target, boolean qrf) {
-        return launch(commander == null ? null : commander.m_20148_(), commander, level, plane, ap, home, target, qrf,null);
+        return launch(commander == null ? null : commander.getUUID(), commander, level, plane, ap, home, target, qrf,null);
     }
 
     static boolean launch(UUID commanderUuid, ServerPlayer commander, ServerLevel level, VehicleEntity plane,
@@ -237,23 +237,23 @@ public final class AirdropSortieManager {
         try {
             reserved=job==null?UnitRegistry.reserveFlight(plane,ap,home):UnitRegistry.transfer(level,job,plane,ap,home);
             if(!reserved)return false;
-            airportChunks = ChunkForceLoadManager.around(level,"home/"+plane.m_20148_(),
+            airportChunks = ChunkForceLoadManager.around(level,"home/"+plane.getUUID(),
                 home==null?ap.touchdownX:home.parkX,home==null?ap.touchdownZ:home.parkZ,0);
-            targetChunks = acquireRadius(level, target.f_82479_, target.f_82481_, 1);
+            targetChunks = acquireRadius(level, target.x, target.z, 1);
             if(airportChunks==null || targetChunks==null) throw new IllegalStateException("区块预算不足");
             AirdropManager.setC130Hatch(plane, false);
-            plane.getPersistentData().m_128379_(PROTECTION,plane.m_20147_());
-            plane.m_20331_(true); // 无人空投出动期间免疫滑行/起飞/快反转场刮碰自爆
-            plane.m_183634_();
-            pilot = MissionPilotFakePlayer.createFake(pilotName, level.m_7654_(),
-                    new Vec3(plane.m_20185_(), plane.m_20186_() + 1.0, plane.m_20189_()),
-                    plane.m_146908_(), 0, level.m_46472_(), GameType.CREATIVE, false);
-            if (pilot == null || !pilot.m_7998_(plane, true)) {
+            plane.getPersistentData().putBoolean(PROTECTION,plane.isInvulnerable());
+            plane.setInvulnerable(true); // 无人空投出动期间免疫滑行/起飞/快反转场刮碰自爆
+            plane.resetFallDistance();
+            pilot = MissionPilotFakePlayer.createFake(pilotName, level.getServer(),
+                    new Vec3(plane.getX(), plane.getY() + 1.0, plane.getZ()),
+                    plane.getYRot(), 0, level.dimension(), GameType.CREATIVE, false);
+            if (pilot == null || !pilot.startRiding(plane, true)) {
                 throw new IllegalStateException("C-130 驾驶舱登机失败");
             }
-            UUID ownerId = commanderUuid != null ? commanderUuid : pilot.m_20148_();
+            UUID ownerId = commanderUuid != null ? commanderUuid : pilot.getUUID();
             SortieSession session = new SortieSession(pilot, ownerId, level, airportChunks, targetChunks);
-            ACTIVE_SORTIES.put(plane.m_19879_(), session);
+            ACTIVE_SORTIES.put(plane.getId(), session);
             updateRollingChunks(session, plane);
 
             AutoLandController.startAirdropSortie(plane, ownerId, ap, home, target, qrf);
@@ -264,23 +264,23 @@ public final class AirdropSortieManager {
             msg(commander, String.format("§a[C-130%s] ✈ 已启动！停机位 %s → 北跑道 RW-N 滑跑起飞 → 目标 (%.0f, %.0f, %.0f)",
                     qrf ? "快反空投" : "常规空投",
                     home == null ? "停机坪" : home.id,
-                    target.f_82479_, target.f_82480_, target.f_82481_));
+                    target.x, target.y, target.z));
             committed=true;
             return true;
         } catch (Throwable t) {
             LOGGER.error("[AirdropSortie] Launch failed", t);
-            if (ACTIVE_SORTIES.containsKey(plane.m_19879_())) {
+            if (ACTIVE_SORTIES.containsKey(plane.getId())) {
                 AutoLandController.stop(plane, null, true);
-                cleanupPilot(plane.m_19879_(), "Airdrop launch failed");
+                cleanupPilot(plane.getId(), "Airdrop launch failed");
             } else {
-                if (pilot != null) pilot.kill(Component.m_237113_("Airdrop launch failed"));
+                if (pilot != null) pilot.kill(Component.literal("Airdrop launch failed"));
             }
             msg(commander, "§c[C-130空投] 出动失败：" + t.getMessage());
             return false;
         } finally {
             if(reserved && !committed){
                 finishProtection(plane);
-                UnitRegistry.release(level,plane.m_20148_());
+                UnitRegistry.release(level,plane.getUUID());
                 release(level,airportChunks);release(level,targetChunks);
             }
         }
@@ -289,10 +289,10 @@ public final class AirdropSortieManager {
     /** 由 AutoLandController 在 PHASE_AIRDROP_ENROUTE / DROP / EGRESS 每 tick 驱动。 */
     static void tickFlight(VehicleEntity plane, AutoLandController.Task task) {
         plane.setGearUp(true);
-        plane.m_20331_(true);
-        plane.m_183634_();
+        plane.setInvulnerable(true);
+        plane.resetFallDistance();
         task.stageTicks++;
-        SortieSession session = ACTIVE_SORTIES.get(plane.m_19879_());
+        SortieSession session = ACTIVE_SORTIES.get(plane.getId());
         if(!validPilot(plane) || task.phase==AutoLandController.PHASE_AIRDROP_ENROUTE &&
             (task.manifest==null || !task.manifest.equals(AirdropManager.manifest(plane)))){
             AutoLandController.beginReturn(task);return;
@@ -304,22 +304,22 @@ public final class AirdropSortieManager {
             return;
         }
 
-        double dropAlt = Math.max(175.0, target.f_82480_ + 95.0);
+        double dropAlt = Math.max(175.0, target.y + 95.0);
         if (task.attackDirection == null) {
-            Vec3 fromPlane = new Vec3(target.f_82479_ - plane.m_20185_(), 0, target.f_82481_ - plane.m_20189_());
-            task.attackDirection = fromPlane.m_82556_() > 1.0 ? fromPlane.m_82541_() : new Vec3(1, 0, 0);
+            Vec3 fromPlane = new Vec3(target.x - plane.getX(), 0, target.z - plane.getZ());
+            task.attackDirection = fromPlane.lengthSqr() > 1.0 ? fromPlane.normalize() : new Vec3(1, 0, 0);
         }
 
-        double dx = target.f_82479_ - plane.m_20185_();
-        double dz = target.f_82481_ - plane.m_20189_();
+        double dx = target.x - plane.getX();
+        double dz = target.z - plane.getZ();
         double horizDist = Math.hypot(dx, dz);
 
         if (task.phase == AutoLandController.PHASE_AIRDROP_ENROUTE) {
             // 飞越目标点正上方（瞄准目标点前方 60 格防止绕圈）
             Vec3 aimPoint = new Vec3(
-                    target.f_82479_ + task.attackDirection.f_82479_ * 60.0,
+                    target.x + task.attackDirection.x * 60.0,
                     dropAlt,
-                    target.f_82481_ + task.attackDirection.f_82481_ * 60.0);
+                    target.z + task.attackDirection.z * 60.0);
             CasFlightDirector.fly(plane, task, aimPoint, CRUISE_SPEED, 14);
 
             // 距目标 165 格提前开尾门
@@ -328,8 +328,8 @@ public final class AirdropSortieManager {
             }
 
             // 距目标 <= 52 格（或已飞过目标点）时触发空投
-            double along = (plane.m_20185_() - target.f_82479_) * task.attackDirection.f_82479_
-                    + (plane.m_20189_() - target.f_82481_) * task.attackDirection.f_82481_;
+            double along = (plane.getX() - target.x) * task.attackDirection.x
+                    + (plane.getZ() - target.z) * task.attackDirection.z;
             if (horizDist <= DROP_LEAD_DIST || (horizDist <= 120.0 && along >= -DROP_LEAD_DIST)) {
                 boolean started = AirdropManager.triggerAirdropForPlane(plane, task.commanderUuid);
                 task.airdropDropTriggered = started;
@@ -345,9 +345,9 @@ public final class AirdropSortieManager {
         if (task.phase == AutoLandController.PHASE_AIRDROP_DROP) {
             // 投放期间保持平飞直航，确保步战车顺畅滑出尾门
             Vec3 ahead = new Vec3(
-                    plane.m_20185_() + task.attackDirection.f_82479_ * 120.0,
+                    plane.getX() + task.attackDirection.x * 120.0,
                     dropAlt,
-                    plane.m_20189_() + task.attackDirection.f_82481_ * 120.0);
+                    plane.getZ() + task.attackDirection.z * 120.0);
             CasFlightDirector.fly(plane, task, ahead, DROP_SPEED, 10);
 
             boolean stillDropping = AirdropManager.isDropSequenceActive(plane);
@@ -363,9 +363,9 @@ public final class AirdropSortieManager {
 
         if (task.phase == AutoLandController.PHASE_AIRDROP_EGRESS) {
             Vec3 ahead = new Vec3(
-                    plane.m_20185_() + task.attackDirection.f_82479_ * 160.0,
+                    plane.getX() + task.attackDirection.x * 160.0,
                     dropAlt + 15.0,
-                    plane.m_20189_() + task.attackDirection.f_82481_ * 160.0);
+                    plane.getZ() + task.attackDirection.z * 160.0);
             CasFlightDirector.fly(plane, task, ahead, CRUISE_SPEED, 12);
 
             if (task.stageTicks >= 55) {
@@ -377,20 +377,20 @@ public final class AirdropSortieManager {
     private static final String PROTECTION="sbw_autoland:c130_previous_invulnerable";
     static void finishProtection(VehicleEntity plane){
         var nbt=plane.getPersistentData();
-        if(nbt.m_128441_(PROTECTION)){
-            plane.m_20331_(nbt.m_128471_(PROTECTION));
-            nbt.m_128473_(PROTECTION);
+        if(nbt.contains(PROTECTION)){
+            plane.setInvulnerable(nbt.getBoolean(PROTECTION));
+            nbt.remove(PROTECTION);
         }
     }
     public static void cleanupPilot(int vehicleId, String reason) {
         SortieSession session = ACTIVE_SORTIES.remove(vehicleId);
         if (session == null) return;
         try {
-            if (session.level.m_6815_(vehicleId) instanceof VehicleEntity plane) {
+            if (session.level.getEntity(vehicleId) instanceof VehicleEntity plane) {
                 finishProtection(plane);
             }
-            session.fakePlayer.m_8127_();
-            session.fakePlayer.kill(Component.m_237113_(reason));
+            session.fakePlayer.stopRiding();
+            session.fakePlayer.kill(Component.literal(reason));
         } catch (Throwable t) {
             LOGGER.warn("[AirdropSortie] Error disconnecting fake pilot", t);
         } finally {
@@ -405,12 +405,12 @@ public final class AirdropSortieManager {
     }
     static int abort(ServerPlayer p,UUID group,UUID pack,UUID aircraft){
         if(p==null)return 0;
-        var l=p.m_284548_();UUID owner=p.m_20148_();
+        var l=p.serverLevel();UUID owner=p.getUUID();
         if(group==null && pack==null)AirdropManager.cancelManual(l,owner,aircraft);
         Set<UUID> selected=new java.util.HashSet<>();
         for(var entry:List.copyOf(ACTIVE_SORTIES.entrySet())){
             var s=entry.getValue();
-            if(s.level!=l || !owner.equals(s.commanderUuid) || !(l.m_6815_(entry.getKey()) instanceof VehicleEntity plane))continue;
+            if(s.level!=l || !owner.equals(s.commanderUuid) || !(l.getEntity(entry.getKey()) instanceof VehicleEntity plane))continue;
             var t=AutoLandController.task(plane);
             if(t!=null && C2Policy.matches(owner,t.commanderUuid,t.formationId,t.packageId,t.aircraftId,group,pack,aircraft)){
                 selected.add(t.aircraftId);
@@ -430,12 +430,12 @@ public final class AirdropSortieManager {
         if (event.phase != TickEvent.Phase.END) return;
 
         for (PendingCall req : new ArrayList<>(PENDING)) {
-            if (req.level().m_46467_() < req.dueTick()) continue;
-            if(!ChunkForceLoadManager.ready(req.level(),req.chunks()) && req.level().m_46467_()<req.dueTick()+70)continue;
+            if (req.level().getGameTime() < req.dueTick()) continue;
+            if(!ChunkForceLoadManager.ready(req.level(),req.chunks()) && req.level().getGameTime()<req.dueTick()+70)continue;
             PENDING.remove(req);
             try {
-                ServerPlayer cmd = req.level().m_7654_().m_6846_().m_11259_(req.commander());
-                if (cmd != null && cmd.m_9236_() == req.level()) dispatch(req, cmd);
+                ServerPlayer cmd = req.level().getServer().getPlayerList().getPlayer(req.commander());
+                if (cmd != null && cmd.level() == req.level()) dispatch(req, cmd);
             } finally {
                 release(req.level(), req.chunks());
             }
@@ -444,16 +444,16 @@ public final class AirdropSortieManager {
         for (Map.Entry<Integer, SortieSession> entry : new ArrayList<>(ACTIVE_SORTIES.entrySet())) {
             int vid = entry.getKey();
             SortieSession s = entry.getValue();
-            if (!(s.level.m_6815_(vid) instanceof VehicleEntity plane) || !plane.m_6084_() || plane.isWreck() || !validPilot(plane)) {
-                if(s.level.m_6815_(vid) instanceof VehicleEntity lost)AirdropManager.cancelDrop(lost);
+            if (!(s.level.getEntity(vid) instanceof VehicleEntity plane) || !plane.isAlive() || plane.isWreck() || !validPilot(plane)) {
+                if(s.level.getEntity(vid) instanceof VehicleEntity lost)AirdropManager.cancelDrop(lost);
                 AutoLandController.forgetTask(vid);
                 cleanupPilot(vid, "C-130 session invalid");
                 continue;
             }
             ChunkForceLoadManager.renew(s.level,s.airportChunks,s.targetChunks,s.rollingChunks);
             s.missingTicks = 0;
-            plane.m_20331_(true);
-            plane.m_183634_();
+            plane.setInvulnerable(true);
+            plane.resetFallDistance();
             updateRollingChunks(s, plane);
             if (!AutoLandController.hasActiveTask(vid)) {
                 cleanupPilot(vid, "Airdrop task ended");
@@ -470,10 +470,10 @@ public final class AirdropSortieManager {
     }
 
     private static void updateRollingChunks(SortieSession s, VehicleEntity plane) {
-        int cx = (int) Math.floor(plane.m_20185_()) >> 4;
-        int cz = (int) Math.floor(plane.m_20189_()) >> 4;
+        int cx = (int) Math.floor(plane.getX()) >> 4;
+        int cz = (int) Math.floor(plane.getZ()) >> 4;
         if (cx == s.lastChunkX && cz == s.lastChunkZ) return;
-        UUID next = acquireRadius(s.level, plane.m_20185_(), plane.m_20189_(), 1);
+        UUID next = acquireRadius(s.level, plane.getX(), plane.getZ(), 1);
         if(next==null)return;
         release(s.level,s.rollingChunks);
         s.rollingChunks = next;
@@ -483,10 +483,10 @@ public final class AirdropSortieManager {
 
     private static Vec3 resolveTarget(ServerLevel level, Vec3 target, boolean autoY) {
         if (!autoY) return target;
-        int bx = (int) Math.floor(target.f_82479_), bz = (int) Math.floor(target.f_82481_);
+        int bx = (int) Math.floor(target.x), bz = (int) Math.floor(target.z);
         if(!ChunkForceLoadManager.loaded(level,bx,bz))return null;
-        int y = level.m_6924_(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
-        return new Vec3(target.f_82479_, y > level.m_141937_() ? y : Math.max(64, target.f_82480_), target.f_82481_);
+        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
+        return new Vec3(target.x, y > level.getMinBuildHeight() ? y : Math.max(64, target.y), target.z);
     }
 
     private static UUID acquireAirport(ServerLevel level, AirportConfig.Airport ap){
@@ -497,11 +497,11 @@ public final class AirdropSortieManager {
     }
     private static void release(ServerLevel level,UUID ticket){ChunkForceLoadManager.release(level,ticket);}
     private static void report(VehicleEntity plane, String text) {
-        ServerPlayer cmd = getCommander(plane.m_19879_());
+        ServerPlayer cmd = getCommander(plane.getId());
         if (cmd != null) msg(cmd, text);
     }
 
     private static void msg(ServerPlayer player, String text) {
-        if (player != null) player.m_213846_(Component.m_237113_(text));
+        if (player != null) player.sendSystemMessage(Component.literal(text));
     }
 }

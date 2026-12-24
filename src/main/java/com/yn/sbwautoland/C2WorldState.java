@@ -12,58 +12,58 @@ final class C2WorldState extends SavedData {
         Home(UUID actor,String base,String stand,long chunk){this(actor,base,stand,chunk,0,null);}
     }
     final Set<UUID> detach=new HashSet<>();
-    void invalidate(UUID id){detach.add(id);m_77762_();}
-    boolean detachOnJoin(UUID id){boolean result=detach.remove(id);if(result)m_77762_();return result;}
+    void invalidate(UUID id){detach.add(id);setDirty();}
+    boolean detachOnJoin(UUID id){boolean result=detach.remove(id);if(result)setDirty();return result;}
     final Map<UUID,Home> flights=new HashMap<>();
     final Map<UUID,UUID> waking=new HashMap<>();
     static C2WorldState get(ServerLevel level){
-        return level.m_8895_().m_164861_(C2WorldState::load,C2WorldState::new,"sbw_c2");
+        return level.getDataStorage().computeIfAbsent(C2WorldState::load,C2WorldState::new,"sbw_c2");
     }
     static C2WorldState load(CompoundTag tag){
         var result=new C2WorldState();
-        int version=tag.m_128451_("version");
+        int version=tag.getInt("version");
         if(version<0 || version>2)throw new IllegalArgumentException("Unsupported sbw_c2 version "+version);
-        var stale=tag.m_128437_("detach",10);
-        for(int i=0;i<stale.size();i++)if(stale.m_128728_(i).m_128403_("id"))result.detach.add(stale.m_128728_(i).m_128342_("id"));
-        ListTag list=tag.m_128437_("returns",10);
+        var stale=tag.getList("detach",10);
+        for(int i=0;i<stale.size();i++)if(stale.getCompound(i).hasUUID("id"))result.detach.add(stale.getCompound(i).getUUID("id"));
+        ListTag list=tag.getList("returns",10);
         for(int i=0;i<list.size();i++){
-            var t=list.m_128728_(i);
-            if(!t.m_128403_("id")||!t.m_128403_("owner"))continue;
-            result.flights.put(t.m_128342_("id"),new Home(t.m_128342_("owner"),t.m_128461_("base"),
-                    t.m_128461_("stand"),t.m_128454_("chunk"),version<2?0:t.m_128451_("mode"),
-                version>=2 && t.m_128403_("cargo")?t.m_128342_("cargo"):null));
+            var t=list.getCompound(i);
+            if(!t.hasUUID("id")||!t.hasUUID("owner"))continue;
+            result.flights.put(t.getUUID("id"),new Home(t.getUUID("owner"),t.getString("base"),
+                    t.getString("stand"),t.getLong("chunk"),version<2?0:t.getInt("mode"),
+                version>=2 && t.hasUUID("cargo")?t.getUUID("cargo"):null));
         }
         return result;
     }
-    public CompoundTag m_7176_(CompoundTag tag){
-        tag.m_128405_("version",2);
+    public CompoundTag save(CompoundTag tag){
+        tag.putInt("version",2);
         var stale=new ListTag();
-        for(UUID id:detach){var entry=new CompoundTag();entry.m_128362_("id",id);stale.add(entry);}
-        tag.m_128365_("detach",stale);
+        for(UUID id:detach){var entry=new CompoundTag();entry.putUUID("id",id);stale.add(entry);}
+        tag.put("detach",stale);
         ListTag list=new ListTag();
         flights.forEach((id,home)->{
             var t=new CompoundTag();
-            t.m_128362_("id",id);
-            t.m_128362_("owner",home.actor);
-            t.m_128359_("base",home.base);
-            t.m_128359_("stand",home.stand);
-            t.m_128356_("chunk",home.chunk);
-            if(home.mode!=0)t.m_128405_("mode",home.mode);
-            if(home.cargo!=null)t.m_128362_("cargo",home.cargo);
+            t.putUUID("id",id);
+            t.putUUID("owner",home.actor);
+            t.putString("base",home.base);
+            t.putString("stand",home.stand);
+            t.putLong("chunk",home.chunk);
+            if(home.mode!=0)t.putInt("mode",home.mode);
+            if(home.cargo!=null)t.putUUID("cargo",home.cargo);
             list.add(t);
         });
-        tag.m_128365_("returns",list);
+        tag.put("returns",list);
         return tag;
     }
     static void track(VehicleEntity v,AutoLandController.Task t){
         var data=get(t.missionLevel);
-        long key=ChunkForceLoadManager.key(v.m_20185_(),v.m_20189_());
+        long key=ChunkForceLoadManager.key(v.getX(),v.getZ());
         Home old=data.flights.get(t.aircraftId);
         if(old!=null && Objects.equals(old.cargo,AirdropManager.cargoId(v)) && old.chunk==key && old.actor.equals(t.commanderUuid)
                 && old.stand.equals(t.hangar==null?"":t.hangar.id) && old.base.equals(UnitRegistry.airport(t.airport)))return;
         data.flights.put(t.aircraftId,new Home(t.commanderUuid,UnitRegistry.airport(t.airport),
                 t.hangar==null?"":t.hangar.id,key,t.mode,AirdropManager.cargoId(v)));
-        data.m_77762_();
+        data.setDirty();
     }
     static void done(ServerLevel l,UUID id){
         var data=get(l);
@@ -71,7 +71,7 @@ final class C2WorldState extends SavedData {
         data.retry.remove(id);
         UnitRegistry.release(l,id);
         ChunkForceLoadManager.release(l,data.waking.remove(id));
-        data.m_77762_();
+        data.setDirty();
     }
     static final class Recovery {
         long started=-1,next,release;
@@ -107,7 +107,7 @@ final class C2WorldState extends SavedData {
     }
     void restore(ServerLevel l){
         if(!initialized)isolate(l);
-        long now=l.m_46467_();
+        long now=l.getGameTime();
         if(now%2!=0)return;
         int budget=4;
         for(UUID id:List.copyOf(retry.keySet())){
@@ -115,7 +115,7 @@ final class C2WorldState extends SavedData {
             Recovery r=retry.remove(id);
             Home h=flights.get(id);
             if(h==null)continue;
-            VehicleEntity plane=l.m_8791_(id) instanceof VehicleEntity v?v:null;
+            VehicleEntity plane=l.getEntity(id) instanceof VehicleEntity v?v:null;
             boolean success=false;
             try{
                 success=r.step(now,plane!=null,
@@ -136,19 +136,19 @@ final class C2WorldState extends SavedData {
         AirdropManager.cancelDrop(v);
         v.setLoiterActive(false);
         if(AirdropManager.isC130Public(v))AirdropSortieManager.finishProtection(v);
-        if(!v.m_6084_()||v.isWreck()){done(l,id);return true;}
+        if(!v.isAlive()||v.isWreck()){done(l,id);return true;}
         if(!UnitRegistry.quarantine(l,id,home))return false;
         for(var ap:AirportConfig.getAirports())if(home.base.equals(UnitRegistry.airport(ap))){
             var h=ap.hangars.stream().filter(s->s.id.equals(home.stand)).findFirst().orElse(null);
             if(h==null && !home.stand.isEmpty())break;
-            if(v.m_20096_()){
-                if(h!=null && Math.hypot(v.m_20185_()-h.parkX,v.m_20189_()-h.parkZ)<3){
+            if(v.onGround()){
+                if(h!=null && Math.hypot(v.getX()-h.parkX,v.getZ()-h.parkZ)<3){
                     v.setPower(0);done(l,id);return true;
                 }
-                if(h==null || !ap.bounds().m_82390_(v.m_20182_()))break;
+                if(h==null || !ap.bounds().contains(v.position()))break;
             }
             boolean aboard=v.getNthEntity(0) instanceof net.minecraft.server.level.ServerPlayer p
-                && home.actor.equals(p.m_20148_());
+                && home.actor.equals(p.getUUID());
             return aboard?AutoLandController.recover(v,home.actor,ap,h):CasMissionManager.recover(v,home.actor,ap,h);
         }
         if(!r.quarantined)SbwAutoLandMod.LOGGER.warn("RTB isolated {} at unknown base/stand or off runway: {}",id,home);

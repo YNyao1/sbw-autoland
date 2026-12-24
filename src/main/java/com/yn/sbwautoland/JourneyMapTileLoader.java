@@ -29,10 +29,10 @@ final class JourneyMapTileLoader {
     private static final int LIMIT=48;
 
     static void prepare(){
-        var mc=Minecraft.m_91087_();
-        if(mc.m_91092_()==null || mc.f_91073_==null || mc.f_91073_ .m_46472_()!=net.minecraft.world.level.Level.f_46428_)return;
+        var mc=Minecraft.getInstance();
+        if(mc.getSingleplayerServer()==null || mc.level==null || mc.level .dimension()!=net.minecraft.world.level.Level.OVERWORLD)return;
         if(directory==null){
-            Path save=mc.m_91092_().m_129843_(LevelResource.f_78182_).normalize().getFileName();
+            Path save=mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).normalize().getFileName();
             if(save==null)return;
             directory=FMLPaths.GAMEDIR.get().resolve("journeymap/data/sp").resolve(save.toString()).resolve("overworld/day");
         }
@@ -85,13 +85,13 @@ final class JourneyMapTileLoader {
             Tile t=entry.getKey();
             int dx=t.x-key.x*key.factor,dz=t.z-key.z*key.factor;
             if(dx<0 || dz<0 || dx>=key.factor || dz>=key.factor)continue;
-            try(var in=Files.newInputStream(entry.getValue());var source=NativeImage.m_85058_(in)){
-                if(source.m_84982_()!=512 || source.m_85084_()!=512)continue;
+            try(var in=Files.newInputStream(entry.getValue());var source=NativeImage.read(in)){
+                if(source.getWidth()!=512 || source.getHeight()!=512)continue;
                 if(out==null)out=new NativeImage(512,512,true);
-                if(size==512)out.m_85054_(source);
+                if(size==512)out.copyFrom(source);
                 else try(var small=new NativeImage(size,size,false)){
-                    source.m_85034_(0,0,512,512,small);
-                    small.m_260930_(out,0,0,dx*size,dz*size,size,size,false,false);
+                    source.resizeSubRectTo(0,0,512,512,small);
+                    small.copyRect(out,0,0,dx*size,dz*size,size,size,false,false);
                 }
             }catch(Exception ignored){}
         }
@@ -99,7 +99,7 @@ final class JourneyMapTileLoader {
     }
     private static Index applied;
     static void upload(){
-        var manager=Minecraft.m_91087_().m_91097_();
+        var manager=Minecraft.getInstance().getTextureManager();
         if(applied!=index){
             if(applied!=null && index!=null && !index.times.equals(applied.times)){
                 var changed=new HashSet<>(applied.times.keySet());
@@ -108,7 +108,7 @@ final class JourneyMapTileLoader {
                 textures.entrySet().removeIf(e->{
                     var key=e.getKey();
                     if(changed.stream().noneMatch(t->Math.floorDiv(t.x,key.factor)==key.x && Math.floorDiv(t.z,key.factor)==key.z))return false;
-                    if(e.getValue()!=null)manager.m_118513_(e.getValue());
+                    if(e.getValue()!=null)manager.release(e.getValue());
                     return true;
                 });
             }
@@ -123,7 +123,7 @@ final class JourneyMapTileLoader {
             if(result.source!=index){if(result.pixels!=null)result.pixels.close();continue;}
             if(textures.size()>=LIMIT){
                 var old=textures.remove(textures.keySet().iterator().next());
-                if(old!=null)manager.m_118513_(old);
+                if(old!=null)manager.release(old);
                 changes++;
             }
             ResourceLocation id=null;
@@ -131,7 +131,7 @@ final class JourneyMapTileLoader {
                 int slot=0;
                 do{id=new ResourceLocation("sbw_autoland","map/"+slot++);}while(textures.containsValue(id));
                 changes++;
-                manager.m_118495_(id,new DynamicTexture(result.pixels));
+                manager.register(id,new DynamicTexture(result.pixels));
             }
             textures.put(result.tile,id);
         }
@@ -139,8 +139,8 @@ final class JourneyMapTileLoader {
     static void clearCache(){
         generation++;
         directory=null;refresh=0;index=applied=null;
-        var manager=Minecraft.m_91087_().m_91097_();
-        for(var id:textures.values())if(id!=null)manager.m_118513_(id);
+        var manager=Minecraft.getInstance().getTextureManager();
+        for(var id:textures.values())if(id!=null)manager.release(id);
         textures.clear();pending.clear();changes++;
     }
 }

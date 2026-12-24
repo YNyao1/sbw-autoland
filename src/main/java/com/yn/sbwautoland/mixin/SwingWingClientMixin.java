@@ -27,20 +27,20 @@ public abstract class SwingWingClientMixin {
             at = @At("TAIL"), require = 1)
     private void sbwautoland$applySwingWing(VehicleEntity vehicle, VehicleModelInstance model,
                                             PoseStack poseStack, float entityYaw, float partialTick, CallbackInfo ci) {
-        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(vehicle.m_6095_());
-        if (id == null || !"dragonrise_reforge".equals(id.m_135827_())) return;
-        String path = id.m_135815_();
+        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(vehicle.getType());
+        if (id == null || !"dragonrise_reforge".equals(id.getNamespace())) return;
+        String path = id.getPath();
         if ("f14".equals(path) || "q5".equals(path)) {
             // The native renderer has already applied the additive idle/gear animation. Override
             // these exact gear bones from their bind pose regardless of resource-pack priority.
             AircraftGearPose.apply(model, path, vehicle.getSynchedGearRot());
         }
         if (!"f14".equals(path) && !"su24m".equals(path)) return;
-        Vec3 vel = vehicle.m_20184_();
-        double speed = Math.hypot(vel.f_82479_, vel.f_82481_);
-        float target = vehicle.m_20096_() || !vehicle.getGearUp() ? 0f :
-                Mth.m_14036_((float) ((speed - 0.45) / 0.85), 0f, 1f);
-        float now = vehicle.f_19797_ + partialTick;
+        Vec3 vel = vehicle.getDeltaMovement();
+        double speed = Math.hypot(vel.x, vel.z);
+        float target = vehicle.onGround() || !vehicle.getGearUp() ? 0f :
+                Mth.clamp((float) ((speed - 0.45) / 0.85), 0f, 1f);
+        float now = vehicle.tickCount + partialTick;
         float[] state = sbwautoland$SWEEP_STATE.computeIfAbsent(vehicle, unused -> new float[]{target, now});
         float elapsed = Math.max(0, now - state[1]);
         state[0] += (target - state[0]) * (1f - (float) Math.exp(-elapsed / 12f));
@@ -65,7 +65,7 @@ public abstract class SwingWingClientMixin {
     private void sbwautoland$renderQ5BellyNuke(VehicleEntity vehicle, VehicleModelInstance modelInstance,
                                                PoseStack poseStack, float entityYaw, float partialTick,
                                                MultiBufferSource buffer, int packedLight, CallbackInfo ci) {
-        if (KuangbiaoClientRenderer.isQ5Loaded(vehicle.m_19879_())) {
+        if (KuangbiaoClientRenderer.isQ5Loaded(vehicle.getId())) {
             KuangbiaoClientRenderer.renderBellyBombInVehicleSpace(poseStack, buffer);
         }
     }

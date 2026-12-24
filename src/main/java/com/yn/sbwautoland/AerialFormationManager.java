@@ -50,7 +50,7 @@ final class AerialFormationManager {
                 airport.touchdownX, airport.touchdownZ,
                 rw.fwdX(), rw.fwdZ(),
                 rw.holdAltitude,
-                target.f_82479_, target.f_82480_, target.f_82481_,
+                target.x, target.y, target.z,
                 standby
         );
         ANNOUNCED_INGRESS.remove(formationId);
@@ -62,7 +62,7 @@ final class AerialFormationManager {
 
     static void notifyNukeReleased(ServerLevel level, UUID formationId) {
         if (level == null || formationId == null) return;
-        ENGINE.notifyNukeReleased(formationId, level.m_46467_());
+        ENGINE.notifyNukeReleased(formationId, level.getGameTime());
     }
 
     static boolean enterPostNukeRejoin(VehicleEntity vehicle, AutoLandController.Task task) {
@@ -79,7 +79,7 @@ final class AerialFormationManager {
 
     static void retarget(UUID formationId, Vec3 target, boolean standby) {
         if (formationId == null || target == null) return;
-        ENGINE.retarget(formationId, target.f_82479_, target.f_82480_, target.f_82481_, standby);
+        ENGINE.retarget(formationId, target.x, target.y, target.z, standby);
         ANNOUNCED_RELEASE.remove(formationId);
     }
 
@@ -115,7 +115,7 @@ final class AerialFormationManager {
                     task.airport.touchdownX, task.airport.touchdownZ,
                     rw.fwdX(), rw.fwdZ(),
                     rw.holdAltitude,
-                    task.strikeTarget.f_82479_, task.strikeTarget.f_82480_, task.strikeTarget.f_82481_,
+                    task.strikeTarget.x, task.strikeTarget.y, task.strikeTarget.z,
                     task.standby
             );
         }
@@ -137,11 +137,11 @@ final class AerialFormationManager {
             String name = task.mode == AutoLandController.MODE_AIRDROP_SORTIE
                     ? "C-130" : (task.aircraft != null ? task.aircraft.name() : "战机");
             if (task.phase == AutoLandController.PHASE_FORMATION_RENDEZVOUS) {
-                cmd.m_5661_(Component.m_237113_(String.format(
+                cmd.displayClientMessage(Component.literal(String.format(
                         "§b[空中编队] ✈ %s 爬升完毕，切入外围集合圈 (%.0f, %.0f) 等待编队集结！",
                         name, formation.rendezvous.centerX(), formation.rendezvous.centerZ())), false);
             } else {
-                cmd.m_5661_(Component.m_237113_("§b[空中编队] ✈ " + name + " 爬升完毕，正在加速归队！"), false);
+                cmd.displayClientMessage(Component.literal("§b[空中编队] ✈ " + name + " 爬升完毕，正在加速归队！"), false);
             }
         }
         return true;
@@ -153,8 +153,8 @@ final class AerialFormationManager {
     static void tick(VehicleEntity vehicle, AutoLandController.Task task) {
         vehicle.setGearUp(true);
         if (task.mode == AutoLandController.MODE_AIRDROP_SORTIE) {
-            vehicle.m_20331_(true);
-            vehicle.m_183634_();
+            vehicle.setInvulnerable(true);
+            vehicle.resetFallDistance();
         }
         task.stageTicks++;
 
@@ -163,7 +163,7 @@ final class AerialFormationManager {
             return;
         }
 
-        long now = task.missionLevel.m_46467_();
+        long now = task.missionLevel.getGameTime();
         Map<UUID, AerialFormationEngine.GuidanceCommand> cmds = evaluateIfNeeded(task.missionLevel, task.formationId, now);
         AerialFormationEngine.GuidanceCommand cmd = cmds.get(task.aircraftId);
 
@@ -175,7 +175,7 @@ final class AerialFormationManager {
                 if (ANNOUNCED_RELEASE.add(task.formationId)) {
                     ServerPlayer cmdPlayer = commanderOf(vehicle, task);
                     if (cmdPlayer != null) {
-                        cmdPlayer.m_5661_(Component.m_237113_(
+                        cmdPlayer.displayClientMessage(Component.literal(
                                 "§a[核突防编队] ✅ 高空安全区重组完毕，全队返航归建！"), false);
                     }
                 }
@@ -186,13 +186,13 @@ final class AerialFormationManager {
             if (earlyEscortBreak) {
                 ServerPlayer cmdPlayer = commanderOf(vehicle, task);
                 if (cmdPlayer != null && task.aircraft != null) {
-                    cmdPlayer.m_5661_(Component.m_237113_(
+                    cmdPlayer.displayClientMessage(Component.literal(
                             "§d[空中编队] ✈ 前导护航机 " + task.aircraft.name() + " 提前脱离编队前出压制防空！"), false);
                 }
             } else if (ANNOUNCED_RELEASE.add(task.formationId)) {
                 ServerPlayer cmdPlayer = commanderOf(vehicle, task);
                 if (cmdPlayer != null) {
-                    cmdPlayer.m_5661_(Component.m_237113_(
+                    cmdPlayer.displayClientMessage(Component.literal(
                             "§6[空中编队] ✈ 编队已抵近目标外围，解除队形并展开各自战术执行！"), false);
                 }
             }
@@ -206,7 +206,7 @@ final class AerialFormationManager {
             if (ANNOUNCED_DECOY.add(task.formationId)) {
                 ServerPlayer cmdPlayer = commanderOf(vehicle, task);
                 if (cmdPlayer != null) {
-                    cmdPlayer.m_5661_(Component.m_237113_(
+                    cmdPlayer.displayClientMessage(Component.literal(
                             "§d[核突防护航] ✈ 前导护航机全加力下高佯攻，密集抛洒热诱弹并压制地面防空！"), false);
                 }
             }
@@ -218,7 +218,7 @@ final class AerialFormationManager {
             if (ANNOUNCED_EVADE.add(task.formationId)) {
                 ServerPlayer cmdPlayer = commanderOf(vehicle, task);
                 if (cmdPlayer != null) {
-                    cmdPlayer.m_5661_(Component.m_237113_(
+                    cmdPlayer.displayClientMessage(Component.literal(
                             "§e[核突防护航] ⚠ 强-5 进入甩投窗口，护航机急转拉起避开爆心！"), false);
                 }
             }
@@ -227,7 +227,7 @@ final class AerialFormationManager {
             if (ANNOUNCED_REJOIN.add(task.formationId)) {
                 ServerPlayer cmdPlayer = commanderOf(vehicle, task);
                 if (cmdPlayer != null) {
-                    cmdPlayer.m_5661_(Component.m_237113_(
+                    cmdPlayer.displayClientMessage(Component.literal(
                             "§b[核突防护航] ✈ 核弹已投下，全队同步拉起至高空安全区重新编队！"), false);
                 }
             }
@@ -247,7 +247,7 @@ final class AerialFormationManager {
             String shapeLabel = f == null ? "编队" : shapeLabel(f.shape);
             ServerPlayer cmdPlayer = commanderOf(vehicle, task);
             if (cmdPlayer != null) {
-                cmdPlayer.m_5661_(Component.m_237113_(
+                cmdPlayer.displayClientMessage(Component.literal(
                         "§a[空中编队] ✅ 集结完毕！全队按「" + shapeLabel + "」切线出击，奔袭目标！"), false);
             }
         }
@@ -280,7 +280,7 @@ final class AerialFormationManager {
         List<AerialFormationEngine.MemberState> members = new ArrayList<>(peers.size());
         for (AutoLandController.Task pt : peers) {
             if (pt.returnToBase || pt.recallRequested) continue;
-            if (!(level.m_8791_(pt.aircraftId) instanceof VehicleEntity pv) || !pv.m_6084_() || pv.isWreck()) {
+            if (!(level.getEntity(pt.aircraftId) instanceof VehicleEntity pv) || !pv.isAlive() || pv.isWreck()) {
                 continue;
             }
             boolean airborne = pt.phase == AutoLandController.PHASE_FORMATION_RENDEZVOUS
@@ -292,15 +292,15 @@ final class AerialFormationManager {
             double cruise = preferredCruiseSpeed(pt, role);
             double maxSpd = maxFormationSpeed(pt, role);
             double releaseDist = releaseDistanceFor(pt, role);
-            Vec3 vel = pv.m_20184_();
+            Vec3 vel = pv.getDeltaMovement();
             members.add(new AerialFormationEngine.MemberState(
                     pt.aircraftId,
                     pt.formationSlot,
                     role,
                     airborne,
-                    pv.m_20185_(), pv.m_20186_(), pv.m_20189_(),
-                    vel.f_82479_, vel.f_82481_,
-                    pv.m_146908_(),
+                    pv.getX(), pv.getY(), pv.getZ(),
+                    vel.x, vel.z,
+                    pv.getYRot(),
                     cruise,
                     maxSpd,
                     releaseDist
@@ -334,17 +334,17 @@ final class AerialFormationManager {
     private static void performSeadSuppression(VehicleEntity vehicle, AutoLandController.Task task) {
         if (task.strikeTarget == null || task.quota.rounds <= 0) return;
         Vec3 tgt = task.strikeTarget;
-        if (Math.hypot(vehicle.m_20185_() - tgt.f_82479_, vehicle.m_20189_() - tgt.f_82481_) > 680.0) return;
+        if (Math.hypot(vehicle.getX() - tgt.x, vehicle.getZ() - tgt.z) > 680.0) return;
         var box = new net.minecraft.world.phys.AABB(
-                tgt.f_82479_ - 160, tgt.f_82480_ - 30, tgt.f_82481_ - 160,
-                tgt.f_82479_ + 160, tgt.f_82480_ + 80, tgt.f_82481_ + 160);
+                tgt.x - 160, tgt.y - 30, tgt.z - 160,
+                tgt.x + 160, tgt.y + 80, tgt.z + 160);
         net.minecraft.world.entity.Entity best = null;
         int bestPriority = -1;
-        for (var e : task.missionLevel.m_45933_(vehicle, box)) {
+        for (var e : task.missionLevel.getEntities(vehicle, box)) {
             if (!EngagementPolicy.target(e)) continue;
             int pri = 1;
             if (e instanceof VehicleEntity) {
-                String id = String.valueOf(net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(e.m_6095_())).toLowerCase(Locale.ROOT);
+                String id = String.valueOf(net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(e.getType())).toLowerCase(Locale.ROOT);
                 // Highest priority: anti-air / SAM / radar / flak vehicles, then other enemy vehicles
                 if (id.contains("aa") || id.contains("sam") || id.contains("flak") || id.contains("radar")
                         || id.contains("tunguska") || id.contains("pantsir") || id.contains("625") || id.contains("ciws")) {
@@ -358,7 +358,7 @@ final class AerialFormationManager {
                 best = e;
             }
         }
-        Vec3 aim = best != null ? best.m_20182_() : tgt;
+        Vec3 aim = best != null ? best.position() : tgt;
         if (task.quota.fire()) {
             EngagementPolicy.impact(task.missionLevel, aim, 8.0, 95.0f, vehicle);
         }
@@ -422,8 +422,8 @@ final class AerialFormationManager {
 
     private static ServerPlayer commanderOf(VehicleEntity vehicle, AutoLandController.Task task) {
         if (task.mode == AutoLandController.MODE_AIRDROP_SORTIE) {
-            return AirdropSortieManager.getCommander(vehicle.m_19879_());
+            return AirdropSortieManager.getCommander(vehicle.getId());
         }
-        return CasMissionManager.getCommander(vehicle.m_19879_());
+        return CasMissionManager.getCommander(vehicle.getId());
     }
 }

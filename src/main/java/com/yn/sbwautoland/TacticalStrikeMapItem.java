@@ -14,12 +14,12 @@ public class TacticalStrikeMapItem extends Item {
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> m_7203_(Level level, Player player, InteractionHand hand) {
-        ItemStack stack = player.m_21120_(hand);
-        if (level.f_46443_) {
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (level.isClientSide) {
             ClientBridge.map(null);
         }
-        return InteractionResultHolder.m_19090_(stack);
+        return InteractionResultHolder.success(stack);
     }
 
 }

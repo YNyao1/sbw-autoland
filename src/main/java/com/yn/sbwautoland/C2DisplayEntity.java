@@ -12,30 +12,30 @@ public final class C2DisplayEntity extends BlockEntity {
     boolean global,assembled;
     C2DisplayEntity(BlockPos p,BlockState s){
         super(C2Display.TYPE.get(),p,s);
-        x=p.m_123341_();z=p.m_123343_();
+        x=p.getX();z=p.getZ();
     }
     void update(double x,double z,double span,boolean global){
         if(!global){this.x=x;this.z=z;this.span=span;}
         this.global=global;
-        m_6596_();
-        m_58904_().m_7260_(m_58899_(),m_58900_(),m_58900_(),3);
+        setChanged();
+        getLevel().sendBlockUpdated(getBlockPos(),getBlockState(),getBlockState(),3);
     }
-    @Override public void m_142466_(CompoundTag t){
-        super.m_142466_(t);
-        assembled=t.m_128471_("Assembled");
-        if(t.m_128459_("Span")>=32 && t.m_128459_("Span")<=80000
-            && Math.abs(t.m_128459_("FocusX"))<=29999984 && Math.abs(t.m_128459_("FocusZ"))<=29999984){
-            x=t.m_128459_("FocusX");z=t.m_128459_("FocusZ");
-            span=t.m_128459_("Span");
-            global=t.m_128471_("Global");
+    @Override public void load(CompoundTag t){
+        super.load(t);
+        assembled=t.getBoolean("Assembled");
+        if(t.getDouble("Span")>=32 && t.getDouble("Span")<=80000
+            && Math.abs(t.getDouble("FocusX"))<=29999984 && Math.abs(t.getDouble("FocusZ"))<=29999984){
+            x=t.getDouble("FocusX");z=t.getDouble("FocusZ");
+            span=t.getDouble("Span");
+            global=t.getBoolean("Global");
         }
     }
-    @Override protected void m_183515_(CompoundTag t){
-        super.m_183515_(t);t.m_128379_("Assembled",assembled);
-        t.m_128347_("FocusX",x);t.m_128347_("FocusZ",z);
-        t.m_128347_("Span",span);t.m_128379_("Global",global);
+    @Override protected void saveAdditional(CompoundTag t){
+        super.saveAdditional(t);t.putBoolean("Assembled",assembled);
+        t.putDouble("FocusX",x);t.putDouble("FocusZ",z);
+        t.putDouble("Span",span);t.putBoolean("Global",global);
     }
-    @Override public CompoundTag m_5995_(){var t=new CompoundTag();m_183515_(t);return t;}
-    @Override public ClientboundBlockEntityDataPacket m_58483_(){return ClientboundBlockEntityDataPacket.m_195640_(this);}
-    @Override public AABB getRenderBoundingBox(){return new AABB(m_58899_()).m_82400_(3);}
+    @Override public CompoundTag getUpdateTag(){var t=new CompoundTag();saveAdditional(t);return t;}
+    @Override public ClientboundBlockEntityDataPacket getUpdatePacket(){return ClientboundBlockEntityDataPacket.create(this);}
+    @Override public AABB getRenderBoundingBox(){return new AABB(getBlockPos()).inflate(3);}
 }

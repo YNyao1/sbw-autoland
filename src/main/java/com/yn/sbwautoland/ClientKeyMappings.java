@@ -28,22 +28,22 @@ public final class ClientKeyMappings {
 
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        Minecraft mc = Minecraft.m_91087_();
-        boolean inGame = mc.f_91080_ == null && mc.f_91074_ != null && mc.f_91073_ != null;
+        Minecraft mc = Minecraft.getInstance();
+        boolean inGame = mc.screen == null && mc.player != null && mc.level != null;
 
-        // m_90859_ is KeyMapping.consumeClick() in the Forge 1.20.1 SRG namespace.
-        while (AIRDROP.m_90859_()) {
-            if (inGame && AirdropManager.isTransportC130(mc.f_91074_.m_20202_())) {
+        // consumeClick is KeyMapping.consumeClick() in the Forge 1.20.1 SRG namespace.
+        while (AIRDROP.consumeClick()) {
+            if (inGame && AirdropManager.isTransportC130(mc.player.getVehicle())) {
                 NetworkHandler.sendAirdropTrigger();
             }
         }
-        while (TOGGLE_HATCH.m_90859_()) {
+        while (TOGGLE_HATCH.consumeClick()) {
             if (inGame) NetworkHandler.sendToggleHatch();
         }
-        while (TOGGLE_CARGO.m_90859_()) {
+        while (TOGGLE_CARGO.consumeClick()) {
             if (inGame) NetworkHandler.sendToggleCargo();
         }
-        while (KUANGBIAO_RELEASE.m_90859_()) {
+        while (KUANGBIAO_RELEASE.consumeClick()) {
             if (inGame) NetworkHandler.sendKuangbiaoRelease();
         }
     }

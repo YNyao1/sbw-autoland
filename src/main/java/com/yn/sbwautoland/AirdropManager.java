@@ -98,31 +98,31 @@ public class AirdropManager {
         }
     }
     static Manifest manifest(VehicleEntity plane){
-        if(!(plane.m_9236_() instanceof ServerLevel level))return null;
+        if(!(plane.level() instanceof ServerLevel level))return null;
         var crew=new HashSet<UUID>();var troops=new HashSet<UUID>();
-        for(Entity p:plane.m_20197_()){
+        for(Entity p:plane.getPassengers()){
             if(p==plane.getNthEntity(0))continue;
-            if(!isMaid(p)||!p.m_6084_()||!p.m_20197_().isEmpty())return null;
-            troops.add(p.m_20148_());
+            if(!isMaid(p)||!p.isAlive()||!p.getPassengers().isEmpty())return null;
+            troops.add(p.getUUID());
         }
         UUID car=cargoId(plane);
         if(car!=null){
-            if(!(level.m_8791_(car) instanceof VehicleEntity v)||!v.m_6084_()||v.isWreck()
-                || !isCargoTethered(v)|| !v.getPersistentData().m_128403_(CARRIER_TAG)
-                || !plane.m_20148_().equals(v.getPersistentData().m_128342_(CARRIER_TAG)))return null;
-            for(Entity p:v.m_20197_()){
-                if(!p.m_6084_()||!p.m_20197_().isEmpty())return null;
-                crew.add(p.m_20148_());
+            if(!(level.getEntity(car) instanceof VehicleEntity v)||!v.isAlive()||v.isWreck()
+                || !isCargoTethered(v)|| !v.getPersistentData().hasUUID(CARRIER_TAG)
+                || !plane.getUUID().equals(v.getPersistentData().getUUID(CARRIER_TAG)))return null;
+            for(Entity p:v.getPassengers()){
+                if(!p.isAlive()||!p.getPassengers().isEmpty())return null;
+                crew.add(p.getUUID());
             }
         }
         return new Manifest(car,crew,troops);
     }
     static void rollback(VehicleEntity plane,VehicleEntity car,Vec3 before){
-        if(!car.m_20148_().equals(cargoId(plane)))return;
-        CARGO_HOLDS.remove(plane.m_20148_());
+        if(!car.getUUID().equals(cargoId(plane)))return;
+        CARGO_HOLDS.remove(plane.getUUID());
         releaseCargo(car);
-        car.m_6021_(before.f_82479_,before.f_82480_,before.f_82481_);
-        for(Entity p:car.m_20197_())unlockMaidAfterLanding(p);
+        car.teleportTo(before.x,before.y,before.z);
+        for(Entity p:car.getPassengers())unlockMaidAfterLanding(p);
         setC130Hatch(plane,false);
     }
     private static class DropSequence {
@@ -169,10 +169,10 @@ public class AirdropManager {
 
         float openProgress() {
             if (chuteType == CHUTE_SINGLE) {
-                return Mth.m_14036_((ageTicks + 1) / (float) deployTick, 0.35f, 1.0f);
+                return Mth.clamp((ageTicks + 1) / (float) deployTick, 0.35f, 1.0f);
             }
             if (!deployed) return 0.0f;
-            return Mth.m_14036_((ageTicks - deployTick + 1) / 10.0f, 0.15f, 1.0f);
+            return Mth.clamp((ageTicks - deployTick + 1) / 10.0f, 0.15f, 1.0f);
         }
     }
 
@@ -180,9 +180,9 @@ public class AirdropManager {
 
     public static boolean isTransportC130(Entity e) {
         if (!(e instanceof VehicleEntity v)) return false;
-        ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(v.m_6095_());
+        ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(v.getType());
         if (key == null) return false;
-        String path = key.m_135815_().toLowerCase();
+        String path = key.getPath().toLowerCase();
         return path.equals("c130") || (path.contains("c130") && !path.contains("ac130") && !path.contains("ac_130"));
     }
 
@@ -192,8 +192,8 @@ public class AirdropManager {
         if (vt == VehicleType.AIRPLANE || vt == VehicleType.HELICOPTER || vt == VehicleType.AIRSHIP || vt == VehicleType.BOAT) {
             return false;
         }
-        ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(v.m_6095_());
-        if (key != null && key.m_135815_().contains("assembling_table")) return false;
+        ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(v.getType());
+        if (key != null && key.getPath().contains("assembling_table")) return false;
         return true;
     }
 
@@ -215,17 +215,17 @@ public class AirdropManager {
     }
 
     public static boolean isMaidTeleportLocked(Entity maid) {
-        if (maid.m_9236_().f_46443_) return false;
-        return isMaidTeleportLocked(maid.m_20148_()) || hasTransportLock(maid);
+        if (maid.level().isClientSide) return false;
+        return isMaidTeleportLocked(maid.getUUID()) || hasTransportLock(maid);
     }
 
     private static boolean hasTransportLock(Entity maid) {
-        return ACTIVE_CHUTES.containsKey(maid.m_20148_()) || hasProtectedMount(maid);
+        return ACTIVE_CHUTES.containsKey(maid.getUUID()) || hasProtectedMount(maid);
     }
 
     private static boolean hasProtectedMount(Entity maid) {
-        if (!(maid.m_20202_() instanceof VehicleEntity mount)) return false;
-        return isCargoTethered(mount) || ACTIVE_CHUTES.containsKey(mount.m_20148_())
+        if (!(maid.getVehicle() instanceof VehicleEntity mount)) return false;
+        return isCargoTethered(mount) || ACTIVE_CHUTES.containsKey(mount.getUUID())
                 || (isTransportC130(mount) && mount.getSeatIndex(maid) != 0);
     }
 
@@ -236,17 +236,17 @@ public class AirdropManager {
 
     /** 原版登乘及存档恢复也可进入锁定集合。 */
     public static void onMaidMounted(Entity entity) {
-        if (entity.m_9236_() instanceof ServerLevel && isMaid(entity) && hasProtectedMount(entity)) {
+        if (entity.level() instanceof ServerLevel && isMaid(entity) && hasProtectedMount(entity)) {
             lockMaidForTransport(entity);
         }
     }
 
     public static boolean intentionalDismount(Entity entity) {
-        UUID id = entity.m_20148_();
+        UUID id = entity.getUUID();
         boolean added = INTENTIONAL_DISMOUNTS.add(id);
         try {
-            entity.m_8127_();
-            return !entity.m_20159_();
+            entity.stopRiding();
+            return !entity.isPassenger();
         } finally {
             if (added) INTENTIONAL_DISMOUNTS.remove(id);
         }
@@ -254,20 +254,20 @@ public class AirdropManager {
 
     private static void lockMaidForTransport(Entity maid) {
         if (!isMaid(maid)) return;
-        if (PROTECTED_MAIDS.put(maid.m_20148_(), maid) == maid) return;
+        if (PROTECTED_MAIDS.put(maid.getUUID(), maid) == maid) return;
         // Mixin 锁定 AI 传送与下车，避免更改女仆原有 HomeMode 配置。
-        if (maid instanceof TamableAnimal ta) ta.m_21839_(false);
+        if (maid instanceof TamableAnimal ta) ta.setOrderedToSit(false);
     }
 
     private static void unlockMaidAfterLanding(Entity maid) {
         if (!isMaid(maid)) return;
-        PROTECTED_MAIDS.remove(maid.m_20148_());
-        if (maid instanceof TamableAnimal ta) ta.m_21839_(false);
-        if (maid instanceof LivingEntity le) le.m_21195_(MobEffects.f_19591_);
+        PROTECTED_MAIDS.remove(maid.getUUID());
+        if (maid instanceof TamableAnimal ta) ta.setOrderedToSit(false);
+        if (maid instanceof LivingEntity le) le.removeEffect(MobEffects.SLOW_FALLING);
     }
 
     public static boolean isChuteActive(Entity entity) {
-        return ACTIVE_CHUTES.containsKey(entity.m_20148_());
+        return ACTIVE_CHUTES.containsKey(entity.getUUID());
     }
 
     public static boolean isCargoTethered(UUID id) {
@@ -281,7 +281,7 @@ public class AirdropManager {
 
     /** Includes passengers of every tethered vehicle, on both logical sides. */
     public static boolean isCargoCollisionParticipant(Entity entity) {
-        for (Entity mount = entity; mount != null; mount = mount.m_20202_()) {
+        for (Entity mount = entity; mount != null; mount = mount.getVehicle()) {
             if (isCargoTethered(mount)) return true;
         }
         return false;
@@ -294,14 +294,14 @@ public class AirdropManager {
     private static void tetherCargo(VehicleEntity plane, Entity cargo, float progress) {
         CargoTetherState state = (CargoTetherState) cargo;
         boolean newlyTethered = !isCargoTethered(cargo);
-        if (newlyTethered) cargo.m_20256_(Vec3.f_82478_);
-        state.sbwautoland$setTether(plane.m_19879_(), progress);
-        cargo.getPersistentData().m_128362_(CARRIER_TAG, plane.m_20148_());
-        plane.getPersistentData().m_128362_(CARGO_TAG, cargo.m_20148_());
-        cargo.f_19794_ = true;
-        cargo.m_6853_(false);
+        if (newlyTethered) cargo.setDeltaMovement(Vec3.ZERO);
+        state.sbwautoland$setTether(plane.getId(), progress);
+        cargo.getPersistentData().putUUID(CARRIER_TAG, plane.getUUID());
+        plane.getPersistentData().putUUID(CARGO_TAG, cargo.getUUID());
+        cargo.noPhysics = true;
+        cargo.setOnGround(false);
         // SBW 的重力/移动已由 Mixin 拦截，避免把临时无重力标记保存进世界 NBT。
-        for (Entity passenger : cargo.m_20197_()) {
+        for (Entity passenger : cargo.getPassengers()) {
             lockMaidForTransport(passenger);
         }
         positionCargo(plane, cargo, progress);
@@ -309,50 +309,50 @@ public class AirdropManager {
 
     private static void releaseCargo(Entity cargo) {
         CompoundTag data = cargo.getPersistentData();
-        if (data.m_128403_(CARRIER_TAG) && cargo.m_9236_() instanceof ServerLevel level) {
-            Entity plane = level.m_8791_(data.m_128342_(CARRIER_TAG));
-            if (plane != null) plane.getPersistentData().m_128473_(CARGO_TAG);
+        if (data.hasUUID(CARRIER_TAG) && cargo.level() instanceof ServerLevel level) {
+            Entity plane = level.getEntity(data.getUUID(CARRIER_TAG));
+            if (plane != null) plane.getPersistentData().remove(CARGO_TAG);
         }
-        data.m_128473_(CARRIER_TAG);
+        data.remove(CARRIER_TAG);
         if (cargo instanceof CargoTetherState state) state.sbwautoland$setTether(CargoTetherState.NO_CARRIER, 0);
-        cargo.f_19794_ = false;
-        cargo.m_6853_(false);
-        cargo.m_20242_(false);
-        cargo.m_20256_(Vec3.f_82478_);
-        cargo.m_183634_();
-        cargo.f_19864_ = true;
+        cargo.noPhysics = false;
+        cargo.setOnGround(false);
+        cargo.setNoGravity(false);
+        cargo.setDeltaMovement(Vec3.ZERO);
+        cargo.resetFallDistance();
+        cargo.hurtMarked = true;
     }
 
     private static Vec3 positionCargo(VehicleEntity plane, Entity cargo, float progress) {
-        double localZ = Mth.m_14139_(progress, 0.2, -13.0);
-        double localY = Mth.m_14139_(Math.min(1.0, progress), 1.55, 0.8);
+        double localZ = Mth.lerp(progress, 0.2, -13.0);
+        double localY = Mth.lerp(Math.min(1.0, progress), 1.55, 0.8);
         VehicleEntity vehicle = (VehicleEntity) cargo;
         // SBW rotates each model about its own height offset. Anchor the cargo's
         // pivot in the carrier's full yaw/pitch/roll transform.
         double pivot = vehicle.getRotateOffsetHeight();
-        Vec3 pos = planeLocalToWorld(plane, 0.0, localY + pivot, localZ).m_82520_(0, -pivot, 0);
-        cargo.m_6034_(pos.f_82479_, pos.f_82480_, pos.f_82481_);
-        cargo.m_6853_(false);
-        cargo.m_183634_();
-        cargo.m_146922_(plane.m_146908_());
-        cargo.m_146926_(plane.m_146909_());
+        Vec3 pos = planeLocalToWorld(plane, 0.0, localY + pivot, localZ).add(0, -pivot, 0);
+        cargo.setPos(pos.x, pos.y, pos.z);
+        cargo.setOnGround(false);
+        cargo.resetFallDistance();
+        cargo.setYRot(plane.getYRot());
+        cargo.setXRot(plane.getXRot());
         vehicle.setRoll(plane.getRoll());
-        cargo.f_19859_ = plane.f_19859_;
-        cargo.f_19860_ = plane.f_19860_;
+        cargo.yRotO = plane.yRotO;
+        cargo.xRotO = plane.xRotO;
         vehicle.setPrevRoll(plane.getPrevRoll());
-        if (!cargo.m_9236_().f_46443_) {
+        if (!cargo.level().isClientSide) {
             // BaseTick.handleClientSync ran before this end-of-tick pose update.
-            vehicle.setServerYaw(cargo.m_146908_());
-            vehicle.setServerPitch(cargo.m_146909_());
+            vehicle.setServerYaw(cargo.getYRot());
+            vehicle.setServerPitch(cargo.getXRot());
         }
         vehicle.updateOBB();
         vehicle.refreshBoundingBoxFromOBBs();
         // End-of-tick anchoring happens after normal passenger ticks. Move the
         // occupied seats again with SBW's own positioning method.
-        for (Entity passenger : cargo.m_20197_()) {
-            cargo.m_7332_(passenger);
-            passenger.m_6853_(false);
-            passenger.m_183634_();
+        for (Entity passenger : cargo.getPassengers()) {
+            cargo.positionRider(passenger);
+            passenger.setOnGround(false);
+            passenger.resetFallDistance();
         }
         return pos;
     }
@@ -362,8 +362,8 @@ public class AirdropManager {
         if (!isCargoTethered(cargo)) return;
         CargoTetherState state = (CargoTetherState) cargo;
         if (state.sbwautoland$getCarrierId() < 0) return;
-        Entity carrier = cargo.m_9236_().m_6815_(state.sbwautoland$getCarrierId());
-        if (carrier instanceof VehicleEntity plane && plane.m_6084_()) {
+        Entity carrier = cargo.level().getEntity(state.sbwautoland$getCarrierId());
+        if (carrier instanceof VehicleEntity plane && plane.isAlive()) {
             positionCargo(plane, cargo, state.sbwautoland$getSlideProgress());
         }
     }
@@ -375,8 +375,8 @@ public class AirdropManager {
         cargo.updateOBB();
         cargo.refreshBoundingBoxFromOBBs();
         AABB planeBounds = plane.getCombinedAABB();
-        AABB cargoBounds = cargo.m_20191_();
-        if (planeBounds.m_82381_(cargoBounds)) return false;
+        AABB cargoBounds = cargo.getBoundingBox();
+        if (planeBounds.intersects(cargoBounds)) return false;
         for (OBB obb : plane.getOBBs()) {
             if (OBB.isColliding(obb, cargoBounds)) return false;
         }
@@ -392,24 +392,24 @@ public class AirdropManager {
     }
 
     private static Vec3 getPlaneBackwardDir(VehicleEntity plane) {
-        float yawRad = (float) Math.toRadians(plane.m_146908_());
+        float yawRad = (float) Math.toRadians(plane.getYRot());
         // forward = (-sinY, 0, cosY) -> backward = (sinY, 0, -cosY)
-        return new Vec3(Math.sin(yawRad), 0.0, -Math.cos(yawRad)).m_82541_();
+        return new Vec3(Math.sin(yawRad), 0.0, -Math.cos(yawRad)).normalize();
     }
 
     // ==================== 玩家操作入口 ====================
 
     private static VehicleEntity findTargetC130(ServerPlayer sp) {
-        if (sp.m_20202_() instanceof VehicleEntity v && isTransportC130(v) && v.m_6084_()) {
+        if (sp.getVehicle() instanceof VehicleEntity v && isTransportC130(v) && v.isAlive()) {
             return v;
         }
-        ServerLevel level = sp.m_284548_();
-        AABB box = sp.m_20191_().m_82400_(32.0);
+        ServerLevel level = sp.serverLevel();
+        AABB box = sp.getBoundingBox().inflate(32.0);
         VehicleEntity best = null;
         double bestDist = Double.MAX_VALUE;
-        for (Entity e : level.m_45933_(sp, box)) {
-            if (e instanceof VehicleEntity v && isTransportC130(v) && v.m_6084_()) {
-                double d = v.m_20280_(sp);
+        for (Entity e : level.getEntities(sp, box)) {
+            if (e instanceof VehicleEntity v && isTransportC130(v) && v.isAlive()) {
+                double d = v.distanceToSqr(sp);
                 if (d <= 32.0 * 32.0 && d < bestDist) {
                     bestDist = d;
                     best = v;
@@ -430,7 +430,7 @@ public class AirdropManager {
     private static int changeHatch(ServerPlayer sp, Boolean requestedOpen) {
         VehicleEntity plane = findTargetC130(sp);
         if (plane == null) {
-            sp.m_213846_(Component.m_237113_("§c[C-130空投] 附近 32 格内未找到 C-130 运输机！"));
+            sp.sendSystemMessage(Component.literal("§c[C-130空投] 附近 32 格内未找到 C-130 运输机！"));
             return 0;
         }
         if(UnitRegistry.busy(plane))return 0;
@@ -445,20 +445,20 @@ public class AirdropManager {
             changed = wasOpen != open;
         } catch (ReflectiveOperationException | RuntimeException ex) {
             SbwAutoLandMod.LOGGER.warn("[C-130] Failed to change hatch state", ex);
-            sp.m_213846_(Component.m_237113_("§c[C-130空投] 无法切换尾门舱门，请检查 ashvehicle 版本。"));
+            sp.sendSystemMessage(Component.literal("§c[C-130空投] 无法切换尾门舱门，请检查 ashvehicle 版本。"));
             return 0;
         }
 
         if (changed) {
-            sp.m_284548_().m_6263_(null, plane.m_20185_(), plane.m_20186_(), plane.m_20189_(),
-                    open ? SoundEvents.f_12012_ : SoundEvents.f_12011_, SoundSource.NEUTRAL, 1.2f, 0.8f);
+            sp.serverLevel().playSound(null, plane.getX(), plane.getY(), plane.getZ(),
+                    open ? SoundEvents.IRON_TRAPDOOR_OPEN : SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.NEUTRAL, 1.2f, 0.8f);
         }
 
         String status = open ? "§a[C-130空投] 已打开 C-130 尾门舱门。" : "§a[C-130空投] 已关闭 C-130 尾门舱门。";
-        DropSequence sequence = ACTIVE_DROPS.get(plane.m_20148_());
+        DropSequence sequence = ACTIVE_DROPS.get(plane.getUUID());
         if (sequence != null) {
             if (!open && sequence.closeHatchTick >= 0) {
-                ACTIVE_DROPS.remove(plane.m_20148_());
+                ACTIVE_DROPS.remove(plane.getUUID());
             } else if (!open) {
                 sequence.hatchPaused = true;
                 // Retract any cargo still tethered before pausing the ramp sequence.
@@ -473,7 +473,7 @@ public class AirdropManager {
                 status += " §e尾门开启后继续空投。";
             }
         }
-        sp.m_213846_(Component.m_237113_(status));
+        sp.sendSystemMessage(Component.literal(status));
         return 1;
     }
 
@@ -481,18 +481,18 @@ public class AirdropManager {
     public static int toggleCargo(ServerPlayer sp) {
         VehicleEntity plane = findTargetC130(sp);
         if (plane == null) {
-            sp.m_213846_(Component.m_237113_("§c[C-130空投] 附近 32 格内未找到 C-130 运输机！"));
+            sp.sendSystemMessage(Component.literal("§c[C-130空投] 附近 32 格内未找到 C-130 运输机！"));
             return 0;
         }
-        if (ACTIVE_DROPS.containsKey(plane.m_20148_())) {
-            sp.m_213846_(Component.m_237113_("§e[C-130空投] 正在执行空投，暂时无法装卸货舱。"));
+        if (ACTIVE_DROPS.containsKey(plane.getUUID())) {
+            sp.sendSystemMessage(Component.literal("§e[C-130空投] 正在执行空投，暂时无法装卸货舱。"));
             return 0;
         }
-        if (!plane.m_20096_() && !plane.checkObbOnGroundCached()) {
-            sp.m_213846_(Component.m_237113_("§e[C-130空投] 请先将 C-130 降落到地面，再装卸货舱。"));
+        if (!plane.onGround() && !plane.checkObbOnGroundCached()) {
+            sp.sendSystemMessage(Component.literal("§e[C-130空投] 请先将 C-130 降落到地面，再装卸货舱。"));
             return 0;
         }
-        return CARGO_HOLDS.containsKey(plane.m_20148_())
+        return CARGO_HOLDS.containsKey(plane.getUUID())
                 ? unloadCargoGround(sp, plane) : loadCargo(sp, plane);
     }
 
@@ -500,7 +500,7 @@ public class AirdropManager {
     public static int loadCargo(ServerPlayer sp) {
         VehicleEntity plane = findTargetC130(sp);
         if (plane == null) {
-            sp.m_213846_(Component.m_237113_("§c[C-130空投] 附近 32 格内未找到 C-130 运输机！"));
+            sp.sendSystemMessage(Component.literal("§c[C-130空投] 附近 32 格内未找到 C-130 运输机！"));
             return 0;
         }
         return loadCargo(sp, plane);
@@ -508,7 +508,7 @@ public class AirdropManager {
 
     private static int loadCargo(ServerPlayer sp, VehicleEntity plane) {
         if(UnitRegistry.busy(plane))return 0;
-        ServerLevel level = sp.m_284548_();
+        ServerLevel level = sp.serverLevel();
         setC130Hatch(plane, true);
 
         int loadedVehicles = 0;
@@ -516,14 +516,14 @@ public class AirdropManager {
         int loadedTroopMaids = 0;
 
         // 1. 装载地面步战车/装甲车（若货舱尚未系留车辆）
-        if (!CARGO_HOLDS.containsKey(plane.m_20148_())) {
-            AABB search = plane.m_20191_().m_82400_(22.0);
+        if (!CARGO_HOLDS.containsKey(plane.getUUID())) {
+            AABB search = plane.getBoundingBox().inflate(22.0);
             VehicleEntity bestCar = null;
             double bestDist = Double.MAX_VALUE;
             Vec3 tailPos = planeLocalToWorld(plane, 0, 1.0, -10.0);
-            for (Entity e : level.m_45933_(plane, search)) {
+            for (Entity e : level.getEntities(plane, search)) {
                 if (isGroundVehicle(e) && !UnitRegistry.busy(e) && e != plane && !isCargoTethered(e)) {
-                    double d = e.m_20238_(tailPos);
+                    double d = e.distanceToSqr(tailPos);
                     if (d < bestDist) {
                         bestDist = d;
                         bestCar = (VehicleEntity) e;
@@ -531,10 +531,10 @@ public class AirdropManager {
                 }
             }
             if (bestCar != null) {
-                CARGO_HOLDS.put(plane.m_20148_(), new CargoHold(level, plane.m_20148_(), bestCar.m_20148_(), sp.m_20148_()));
+                CARGO_HOLDS.put(plane.getUUID(), new CargoHold(level, plane.getUUID(), bestCar.getUUID(), sp.getUUID()));
                 // 必须先同步隔离状态再移动进入重叠的货舱。
                 tetherCargo(plane, bestCar, 0);
-                for (Entity p : bestCar.m_20197_()) {
+                for (Entity p : bestCar.getPassengers()) {
                     if (isMaid(p)) {
                         lockMaidForTransport(p);
                         loadedMaidsInCar++;
@@ -544,19 +544,19 @@ public class AirdropManager {
             }
         }
 
-        for (Entity passenger : plane.m_20197_()) {
+        for (Entity passenger : plane.getPassengers()) {
             if (plane.getSeatIndex(passenger) != 0) lockMaidForTransport(passenger);
         }
 
         // 2. 将附近未乘车的散装车万女仆装入 C-130 货舱伞兵座（保留 0 号驾驶位）
-        AABB maidBox = plane.m_20191_().m_82400_(18.0);
-        for (Entity e : level.m_45933_(plane, maidBox)) {
-            if (!isMaid(e) || e.m_20159_()) continue;
+        AABB maidBox = plane.getBoundingBox().inflate(18.0);
+        for (Entity e : level.getEntities(plane, maidBox)) {
+            if (!isMaid(e) || e.isPassenger()) continue;
             // 找一个空的后排伞兵座（seat >= 1）
-            if (plane.m_20197_().size() >= 9) break;
-            if (plane.m_20197_().isEmpty()) {
+            if (plane.getPassengers().size() >= 9) break;
+            if (plane.getPassengers().isEmpty()) {
                 // 如果 0 号驾驶位没人，先不让女仆抢占驾驶位；仅当驾驶位有人或把女仆切到后排
-                if (e.m_7998_(plane, true)) {
+                if (e.startRiding(plane, true)) {
                     int idx = plane.getSeatIndex(e);
                     if (idx == 0) {
                         for (int s = 1; s < 9; s++) {
@@ -570,7 +570,7 @@ public class AirdropManager {
                     loadedTroopMaids++;
                 }
             } else {
-                if (e.m_7998_(plane, true)) {
+                if (e.startRiding(plane, true)) {
                     lockMaidForTransport(e);
                     loadedTroopMaids++;
                 }
@@ -578,13 +578,13 @@ public class AirdropManager {
         }
 
         if (loadedVehicles == 0 && loadedTroopMaids == 0) {
-            sp.m_213846_(Component.m_237113_("§e[C-130空投] 尾门附近未发现可装载的步战车或未登机女仆（已为你打开尾门）。"));
+            sp.sendSystemMessage(Component.literal("§e[C-130空投] 尾门附近未发现可装载的步战车或未登机女仆（已为你打开尾门）。"));
             return 0;
         }
 
-        level.m_6263_(null, plane.m_20185_(), plane.m_20186_(), plane.m_20189_(),
-                SoundEvents.f_12031_, SoundSource.NEUTRAL, 1.2f, 0.8f);
-        sp.m_213846_(Component.m_237113_(String.format(
+        level.playSound(null, plane.getX(), plane.getY(), plane.getZ(),
+                SoundEvents.LAVA_EXTINGUISH, SoundSource.NEUTRAL, 1.2f, 0.8f);
+        sp.sendSystemMessage(Component.literal(String.format(
                 "§a[C-130空投] 装舱完成！系留步战车: §e%d§a 辆（车内女仆 §e%d§a 名），货舱伞兵座女仆: §e%d§a 名。起飞后使用空投按键或输入 §b/autoland airdrop§a 空投！\n%s",
                 loadedVehicles, loadedMaidsInCar, loadedTroopMaids, CONTROL_HINT)));
         return 1;
@@ -594,7 +594,7 @@ public class AirdropManager {
     public static int unloadCargoGround(ServerPlayer sp) {
         VehicleEntity plane = findTargetC130(sp);
         if (plane == null) {
-            sp.m_213846_(Component.m_237113_("§c[C-130空投] 附近未找到 C-130 运输机！"));
+            sp.sendSystemMessage(Component.literal("§c[C-130空投] 附近未找到 C-130 运输机！"));
             return 0;
         }
         return unloadCargoGround(sp, plane);
@@ -602,26 +602,26 @@ public class AirdropManager {
 
     private static int unloadCargoGround(ServerPlayer sp, VehicleEntity plane) {
         if(UnitRegistry.busy(plane))return 0;
-        if (ACTIVE_DROPS.containsKey(plane.m_20148_())) return 0;
-        if (!plane.m_20096_() && !plane.checkObbOnGroundCached()) {
-            sp.m_213846_(Component.m_237113_("§e[C-130空投] 请先将 C-130 降落到地面，再卸载货舱。"));
+        if (ACTIVE_DROPS.containsKey(plane.getUUID())) return 0;
+        if (!plane.onGround() && !plane.checkObbOnGroundCached()) {
+            sp.sendSystemMessage(Component.literal("§e[C-130空投] 请先将 C-130 降落到地面，再卸载货舱。"));
             return 0;
         }
-        CargoHold hold = CARGO_HOLDS.get(plane.m_20148_());
+        CargoHold hold = CARGO_HOLDS.get(plane.getUUID());
         if (hold == null) {
-            sp.m_213846_(Component.m_237113_("§e[C-130空投] 当前 C-130 货舱内没有系留载具。"));
+            sp.sendSystemMessage(Component.literal("§e[C-130空投] 当前 C-130 货舱内没有系留载具。"));
             return 0;
         }
         setC130Hatch(plane, true);
-        Entity car = hold.level.m_8791_(hold.vehicleUuid);
-        if (car != null && car.m_6084_()) {
+        Entity car = hold.level.getEntity(hold.vehicleUuid);
+        if (car != null && car.isAlive()) {
             VehicleEntity cargo = (VehicleEntity) car;
-            cargo.m_146926_(0.0f);
+            cargo.setXRot(0.0f);
             cargo.setRoll(0.0f);
             boolean clear = false;
             for (double localZ = -13.5; localZ >= -80; localZ -= 1.0) {
                 Vec3 back = planeLocalToWorld(plane, 0.0, 0.3, localZ);
-                cargo.m_6034_(back.f_82479_, back.f_82480_, back.f_82481_);
+                cargo.setPos(back.x, back.y, back.z);
                 if (cargoClearOfPlane(plane, cargo)) {
                     clear = true;
                     break;
@@ -629,31 +629,31 @@ public class AirdropManager {
             }
             if (!clear) {
                 tetherCargo(plane, cargo, 0);
-                sp.m_213846_(Component.m_237113_("§c[C-130空投] 未找到无碰撞卸载位置，载具仍在货舱。"));
+                sp.sendSystemMessage(Component.literal("§c[C-130空投] 未找到无碰撞卸载位置，载具仍在货舱。"));
                 return 0;
             }
-            CARGO_HOLDS.remove(plane.m_20148_());
+            CARGO_HOLDS.remove(plane.getUUID());
             releaseCargo(car);
-            for (Entity p : car.m_20197_()) {
+            for (Entity p : car.getPassengers()) {
                 unlockMaidAfterLanding(p);
             }
-            sp.m_213846_(Component.m_237113_("§a[C-130空投] 已将步战车卸载至尾门后方！"));
+            sp.sendSystemMessage(Component.literal("§a[C-130空投] 已将步战车卸载至尾门后方！"));
             return 1;
         }
-        sp.m_213846_(Component.m_237113_("§e[C-130空投] 系留载具尚未加载，暂时无法卸载。"));
+        sp.sendSystemMessage(Component.literal("§e[C-130空投] 系留载具尚未加载，暂时无法卸载。"));
         return 0;
     }
     static void cancelManual(ServerLevel level,UUID actor,UUID aircraft){
         for(var seq:List.copyOf(ACTIVE_DROPS.values())){
             if(seq.mission!=null || seq.level!=level || !actor.equals(seq.ownerUuid)
                 || aircraft!=null && !aircraft.equals(seq.planeUuid))continue;
-            if(level.m_8791_(seq.planeUuid) instanceof VehicleEntity plane)cancelDrop(plane);
+            if(level.getEntity(seq.planeUuid) instanceof VehicleEntity plane)cancelDrop(plane);
             else ACTIVE_DROPS.remove(seq.planeUuid);
         }
     }
     static void cancelDrop(VehicleEntity plane){
         if(!isC130Public(plane))return;
-        if(ACTIVE_DROPS.remove(plane.m_20148_())!=null)syncTetheredCargoNow(plane);
+        if(ACTIVE_DROPS.remove(plane.getUUID())!=null)syncTetheredCargoNow(plane);
         setC130Hatch(plane,false);
     }
 
@@ -661,42 +661,42 @@ public class AirdropManager {
     public static int triggerAirdrop(ServerPlayer sp) {
         VehicleEntity plane = findTargetC130(sp);
         if (plane == null) {
-            sp.m_213846_(Component.m_237113_("§c[C-130空投] 请先驾驶或在 C-130 运输机附近触发空投！"));
+            sp.sendSystemMessage(Component.literal("§c[C-130空投] 请先驾驶或在 C-130 运输机附近触发空投！"));
             return 0;
         }
         if(UnitRegistry.busy(plane)||plane.getNthEntity(0)!=sp || manifest(plane)==null)return 0;
-        UUID planeId = plane.m_20148_();
+        UUID planeId = plane.getUUID();
         if (ACTIVE_DROPS.containsKey(planeId)) {
-            sp.m_213846_(Component.m_237113_("§e[C-130空投] 尾门投放序列正在执行中，请稍候..."));
+            sp.sendSystemMessage(Component.literal("§e[C-130空投] 尾门投放序列正在执行中，请稍候..."));
             return 0;
         }
 
         CargoHold hold = CARGO_HOLDS.get(planeId);
-        if (hold != null && hold.level.m_8791_(hold.vehicleUuid) == null) {
-            sp.m_213846_(Component.m_237113_("§e[C-130空投] 系留载具所在区块尚未加载。"));
+        if (hold != null && hold.level.getEntity(hold.vehicleUuid) == null) {
+            sp.sendSystemMessage(Component.literal("§e[C-130空投] 系留载具所在区块尚未加载。"));
             return 0;
         }
         int troopCount = countDroppablePassengers(plane);
         if (hold == null && troopCount == 0) {
-            sp.m_213846_(Component.m_237113_("§e[C-130空投] 货舱空空如也！请先用 §b/autoland loadcargo§e 装入步战车或女仆。"));
+            sp.sendSystemMessage(Component.literal("§e[C-130空投] 货舱空空如也！请先用 §b/autoland loadcargo§e 装入步战车或女仆。"));
             return 0;
         }
 
         setC130Hatch(plane, true);
-        for (Entity passenger : plane.m_20197_()) {
+        for (Entity passenger : plane.getPassengers()) {
             if (plane.getSeatIndex(passenger) != 0) lockMaidForTransport(passenger);
         }
         if (hold != null) {
-            Entity cargo = hold.level.m_8791_(hold.vehicleUuid);
-            for (Entity passenger : cargo.m_20197_()) lockMaidForTransport(passenger);
+            Entity cargo = hold.level.getEntity(hold.vehicleUuid);
+            for (Entity passenger : cargo.getPassengers()) lockMaidForTransport(passenger);
         }
         ACTIVE_DROPS.put(planeId, new DropSequence(
-                sp.m_284548_(), planeId, sp.m_20148_(), hold != null ? hold.vehicleUuid : null));
+                sp.serverLevel(), planeId, sp.getUUID(), hold != null ? hold.vehicleUuid : null));
         ACTIVE_DROPS.get(planeId).approved=manifest(plane);
 
-        sp.m_284548_().m_6263_(null, plane.m_20185_(), plane.m_20186_(), plane.m_20189_(),
-                SoundEvents.f_12031_, SoundSource.NEUTRAL, 1.5f, 0.7f);
-        sp.m_213846_(Component.m_237113_(String.format(
+        sp.serverLevel().playSound(null, plane.getX(), plane.getY(), plane.getZ(),
+                SoundEvents.LAVA_EXTINGUISH, SoundSource.NEUTRAL, 1.5f, 0.7f);
+        sp.sendSystemMessage(Component.literal(String.format(
                 "§b[C-130空投] 绿灯亮起！尾门正在打开，即将空投：%s%s",
                 hold != null ? "§e1× 重装步战车 " : "",
                 troopCount > 0 ? "§a" + troopCount + "× 伞兵" : "")));
@@ -710,85 +710,85 @@ public class AirdropManager {
 
     public static boolean hasPayload(VehicleEntity plane) {
         if (plane == null) return false;
-        return CARGO_HOLDS.containsKey(plane.m_20148_()) || countDroppablePassengers(plane) > 0;
+        return CARGO_HOLDS.containsKey(plane.getUUID()) || countDroppablePassengers(plane) > 0;
     }
 
     public static boolean isDropSequenceActive(VehicleEntity plane) {
-        return plane != null && ACTIVE_DROPS.containsKey(plane.m_20148_());
+        return plane != null && ACTIVE_DROPS.containsKey(plane.getUUID());
     }
 
     /** 程序化装机：将指定步战车（连同车内真实女仆）系留装入指定 C-130 货舱。 */
     static UUID cargoId(VehicleEntity plane){
-        CargoHold h=CARGO_HOLDS.get(plane.m_20148_());
+        CargoHold h=CARGO_HOLDS.get(plane.getUUID());
         return h==null?null:h.vehicleUuid;
     }
     static boolean tetherVehicleToPlane(VehicleEntity plane,VehicleEntity vehicle,UUID owner) {
-        if (plane == null || vehicle == null || !(plane.m_9236_() instanceof ServerLevel level)) return false;
-        if (!plane.m_6084_() || !vehicle.m_6084_() || !isTransportC130(plane)) return false;
+        if (plane == null || vehicle == null || !(plane.level() instanceof ServerLevel level)) return false;
+        if (!plane.isAlive() || !vehicle.isAlive() || !isTransportC130(plane)) return false;
         if(hasPayload(plane) || isCargoTethered(vehicle) || isChuteActive(vehicle)
-                || !UnitRegistry.reserveCargo(owner,plane,vehicle.m_20148_()))return false;
-        CARGO_HOLDS.put(plane.m_20148_(), new CargoHold(level, plane.m_20148_(), vehicle.m_20148_(), null));
-        for (Entity passenger : vehicle.m_20197_()) {
+                || !UnitRegistry.reserveCargo(owner,plane,vehicle.getUUID()))return false;
+        CARGO_HOLDS.put(plane.getUUID(), new CargoHold(level, plane.getUUID(), vehicle.getUUID(), null));
+        for (Entity passenger : vehicle.getPassengers()) {
             lockMaidForTransport(passenger);
         }
         tetherCargo(plane, vehicle, 0);
         setC130Hatch(plane, false);
-        level.m_6263_(null, plane.m_20185_(), plane.m_20186_(), plane.m_20189_(),
-                SoundEvents.f_11913_, SoundSource.NEUTRAL, 1.2f, 0.9f);
+        level.playSound(null, plane.getX(), plane.getY(), plane.getZ(),
+                SoundEvents.GENERIC_EXPLODE, SoundSource.NEUTRAL, 1.2f, 0.9f);
         return true;
     }
 
     /** 快反高空切入瞬移后立即同步货舱内系留步战车与乘客位置，防止脱钩或丢实体。 */
     public static void syncTetheredCargoNow(VehicleEntity plane) {
-        if (plane == null || !(plane.m_9236_() instanceof ServerLevel level)) return;
-        CargoHold hold = CARGO_HOLDS.get(plane.m_20148_());
+        if (plane == null || !(plane.level() instanceof ServerLevel level)) return;
+        CargoHold hold = CARGO_HOLDS.get(plane.getUUID());
         if (hold == null) return;
-        Entity ve = level.m_8791_(hold.vehicleUuid);
-        if (ve != null && ve.m_6084_()) {
-            ve.m_6853_(false);
-            ve.m_183634_();
+        Entity ve = level.getEntity(hold.vehicleUuid);
+        if (ve != null && ve.isAlive()) {
+            ve.setOnGround(false);
+            ve.resetFallDistance();
             tetherCargo(plane, ve, 0);
-            for (Entity p : ve.m_20197_()) {
-                p.m_183634_();
+            for (Entity p : ve.getPassengers()) {
+                p.resetFallDistance();
             }
         }
     }
 
     /** 无人 C-130 抵近空投点时直接触发开尾门空投序列（无需玩家坐在驾驶舱）。 */
     public static boolean triggerAirdropForPlane(VehicleEntity plane, UUID ownerUuid) {
-        if (plane == null || !(plane.m_9236_() instanceof ServerLevel level)) return false;
-        UUID planeId = plane.m_20148_();
+        if (plane == null || !(plane.level() instanceof ServerLevel level)) return false;
+        UUID planeId = plane.getUUID();
         var task=AutoLandController.task(plane);
         if(task==null||task.manifest==null||!ownerUuid.equals(task.commanderUuid)||task.returnToBase||task.recallRequested
             || !task.manifest.equals(manifest(plane)) || ACTIVE_DROPS.containsKey(planeId))return false;
 
         CargoHold hold = CARGO_HOLDS.get(planeId);
-        if (hold != null && hold.level.m_8791_(hold.vehicleUuid) == null) return false;
+        if (hold != null && hold.level.getEntity(hold.vehicleUuid) == null) return false;
         int troopCount = countDroppablePassengers(plane);
         if (hold == null && troopCount == 0) return false;
 
         setC130Hatch(plane, true);
-        for (Entity passenger : plane.m_20197_()) {
+        for (Entity passenger : plane.getPassengers()) {
             if (plane.getSeatIndex(passenger) != 0) lockMaidForTransport(passenger);
         }
         if (hold != null) {
-            Entity cargo = hold.level.m_8791_(hold.vehicleUuid);
+            Entity cargo = hold.level.getEntity(hold.vehicleUuid);
             if (cargo != null) {
-                for (Entity passenger : cargo.m_20197_()) lockMaidForTransport(passenger);
+                for (Entity passenger : cargo.getPassengers()) lockMaidForTransport(passenger);
             }
         }
         ACTIVE_DROPS.put(planeId, new DropSequence(
                 level, planeId, ownerUuid, hold != null ? hold.vehicleUuid : null));
         ACTIVE_DROPS.get(planeId).approved=task.manifest;
         ACTIVE_DROPS.get(planeId).mission=task.missionId;
-        level.m_6263_(null, plane.m_20185_(), plane.m_20186_(), plane.m_20189_(),
-                SoundEvents.f_12031_, SoundSource.NEUTRAL, 1.5f, 0.7f);
+        level.playSound(null, plane.getX(), plane.getY(), plane.getZ(),
+                SoundEvents.LAVA_EXTINGUISH, SoundSource.NEUTRAL, 1.5f, 0.7f);
         return true;
     }
 
     private static int countDroppablePassengers(VehicleEntity plane) {
         int c = 0;
-        for (Entity p : plane.m_20197_()) {
+        for (Entity p : plane.getPassengers()) {
             int seat = plane.getSeatIndex(p);
             if (seat != 0) c++;
         }
@@ -801,46 +801,46 @@ public class AirdropManager {
      * mode: "bradley" | "maids" | "c130"
      */
     public static int testDrop(ServerPlayer sp, String mode) {
-        ServerLevel level = sp.m_284548_();
-        Vec3 look = sp.m_20154_();
-        Vec3 horiz = new Vec3(look.f_82479_, 0, look.f_82481_);
-        if (horiz.m_82556_() < 0.01) horiz = new Vec3(0, 0, -1);
-        horiz = horiz.m_82541_();
+        ServerLevel level = sp.serverLevel();
+        Vec3 look = sp.getLookAngle();
+        Vec3 horiz = new Vec3(look.x, 0, look.z);
+        if (horiz.lengthSqr() < 0.01) horiz = new Vec3(0, 0, -1);
+        horiz = horiz.normalize();
 
         if ("bradley".equalsIgnoreCase(mode)) {
-            double sx = sp.m_20185_() + horiz.f_82479_ * 22.0;
-            double sz = sp.m_20189_() + horiz.f_82481_ * 22.0;
-            double sy = sp.m_20186_() + 75.0;
-            VehicleEntity bradley = spawnTestBradley(level, sx, sy, sz, sp.m_146908_());
+            double sx = sp.getX() + horiz.x * 22.0;
+            double sz = sp.getZ() + horiz.z * 22.0;
+            double sy = sp.getY() + 75.0;
+            VehicleEntity bradley = spawnTestBradley(level, sx, sy, sz, sp.getYRot());
             if (bradley == null) {
-                sp.m_213846_(Component.m_237113_("§c[空投实验] 未找到实体 superbwarfare:bradley！"));
+                sp.sendSystemMessage(Component.literal("§c[空投实验] 未找到实体 superbwarfare:bradley！"));
                 return 0;
             }
-            bradley.m_20256_(new Vec3(horiz.f_82479_ * 0.25, -0.15, horiz.f_82481_ * 0.25));
-            startChute(bradley, new ActiveChute(level, bradley.m_20148_(), sp.m_20148_(), CHUTE_HEAVY_TRIPLE));
-            sp.m_213846_(Component.m_237113_("§a[空投实验] 已在前方 75 格高空投放 §eM2 布拉德利§a！抬头看三联主伞开伞！"));
+            bradley.setDeltaMovement(new Vec3(horiz.x * 0.25, -0.15, horiz.z * 0.25));
+            startChute(bradley, new ActiveChute(level, bradley.getUUID(), sp.getUUID(), CHUTE_HEAVY_TRIPLE));
+            sp.sendSystemMessage(Component.literal("§a[空投实验] 已在前方 75 格高空投放 §eM2 布拉德利§a！抬头看三联主伞开伞！"));
             return 1;
         }
 
         if ("c130".equalsIgnoreCase(mode)) {
             EntityType<?> c130Type = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("ashvehicle:c130"));
             if (c130Type == null) {
-                sp.m_213846_(Component.m_237113_("§c[空投实验] 未找到实体 ashvehicle:c130！"));
+                sp.sendSystemMessage(Component.literal("§c[空投实验] 未找到实体 ashvehicle:c130！"));
                 return 0;
             }
-            double px = sp.m_20185_() + horiz.f_82479_ * 20.0;
-            double pz = sp.m_20189_() + horiz.f_82481_ * 20.0;
-            double py = sp.m_20186_() + 0.5;
-            Entity c130 = c130Type.m_20615_(level);
+            double px = sp.getX() + horiz.x * 20.0;
+            double pz = sp.getZ() + horiz.z * 20.0;
+            double py = sp.getY() + 0.5;
+            Entity c130 = c130Type.create(level);
             if (c130 != null) {
-                c130.getPersistentData().m_128379_(TEST_ENTITY_TAG, true);
-                c130.m_6034_(px, py, pz);
-                c130.m_146922_(sp.m_146908_());
-                level.m_7967_(c130);
+                c130.getPersistentData().putBoolean(TEST_ENTITY_TAG, true);
+                c130.setPos(px, py, pz);
+                c130.setYRot(sp.getYRot());
+                level.addFreshEntity(c130);
                 setC130Hatch(c130, true);
                 Vec3 back = getPlaneBackwardDir((VehicleEntity) c130);
-                spawnTestBradley(level, px + back.f_82479_ * 14.0, py, pz + back.f_82481_ * 14.0, sp.m_146908_());
-                sp.m_213846_(Component.m_237113_(
+                spawnTestBradley(level, px + back.x * 14.0, py, pz + back.z * 14.0, sp.getYRot());
+                sp.sendSystemMessage(Component.literal(
                         "§a[空投实验] 已生成 §eC-130 运输机§a + 尾门后方 §eM2 布拉德利§a！\n"
                                 + "§7步骤：① 使用装卸货舱按键或输入 §b/autoland loadcargo§7 装车 → ② 上 C-130 起飞到高空 → ③ 使用空投按键或输入 §b/autoland airdrop§7 重装空投！\n"
                                 + CONTROL_HINT));
@@ -848,31 +848,31 @@ public class AirdropManager {
             }
         }
 
-        sp.m_213846_(Component.m_237113_("§e用法: /autoland testdrop <bradley|c130>"));
+        sp.sendSystemMessage(Component.literal("§e用法: /autoland testdrop <bradley|c130>"));
         return 0;
     }
 
     /** 清除当前维度中由 /autoland testdrop 生成的测试载具与测试机。 */
     public static int clearTestEntities(ServerPlayer sp) {
         if (sp == null) return 0;
-        ServerLevel level = sp.m_284548_();
+        ServerLevel level = sp.serverLevel();
         int removedVehicles = 0;
         List<Entity> toRemove = new ArrayList<>();
-        for (Entity e : level.m_8583_()) {
-            if (e.getPersistentData().m_128471_(TEST_ENTITY_TAG)) {
+        for (Entity e : level.getAllEntities()) {
+            if (e.getPersistentData().getBoolean(TEST_ENTITY_TAG)) {
                 toRemove.add(e);
             }
         }
         for (Entity e : toRemove) {
             if (e instanceof VehicleEntity v) {
-                CARGO_HOLDS.remove(v.m_20148_());
-                ACTIVE_DROPS.remove(v.m_20148_());
-                ACTIVE_CHUTES.remove(v.m_20148_());
+                CARGO_HOLDS.remove(v.getUUID());
+                ACTIVE_DROPS.remove(v.getUUID());
+                ACTIVE_CHUTES.remove(v.getUUID());
                 removedVehicles++;
             }
-            e.m_146870_();
+            e.discard();
         }
-        sp.m_213846_(Component.m_237113_(String.format(
+        sp.sendSystemMessage(Component.literal(String.format(
                 "§a[空投清理] 已安全清除测试载具 %d 辆。",
                 removedVehicles)));
         return removedVehicles;
@@ -881,98 +881,98 @@ public class AirdropManager {
     private static VehicleEntity spawnTestBradley(ServerLevel level, double x, double y, double z, float yaw) {
         EntityType<?> bradleyType = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("superbwarfare:bradley"));
         if (bradleyType == null) return null;
-        Entity e = bradleyType.m_20615_(level);
+        Entity e = bradleyType.create(level);
         if (!(e instanceof VehicleEntity bradley)) return null;
-        bradley.getPersistentData().m_128379_(TEST_ENTITY_TAG, true);
-        bradley.m_6034_(x, y, z);
-        bradley.m_146922_(yaw);
-        level.m_7967_(bradley);
+        bradley.getPersistentData().putBoolean(TEST_ENTITY_TAG, true);
+        bradley.setPos(x, y, z);
+        bradley.setYRot(yaw);
+        level.addFreshEntity(bradley);
         return bradley;
     }
 
     // ==================== 每 Tick 服务端驱动 ====================
 
     private static void startChute(Entity entity, ActiveChute chute) {
-        entity.m_6853_(false);
-        entity.m_183634_();
-        ACTIVE_CHUTES.put(entity.m_20148_(), chute);
+        entity.setOnGround(false);
+        entity.resetFallDistance();
+        ACTIVE_CHUTES.put(entity.getUUID(), chute);
         if (chute.chuteType == CHUTE_SINGLE) {
             lockMaidForTransport(entity);
             refreshSlowFalling(entity, 60);
         }
-        for (Entity passenger : entity.m_20197_()) {
+        for (Entity passenger : entity.getPassengers()) {
             lockMaidForTransport(passenger);
-            passenger.m_6853_(false);
-            passenger.m_183634_();
+            passenger.setOnGround(false);
+            passenger.resetFallDistance();
         }
         saveChute(entity, chute);
     }
 
     private static void refreshSlowFalling(Entity entity, int duration) {
         if (entity instanceof LivingEntity living) {
-            living.m_7292_(new MobEffectInstance(MobEffects.f_19591_, duration, 0, false, false));
+            living.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, duration, 0, false, false));
         }
     }
 
     private static void grantLandingProtection(Entity entity) {
-        entity.m_183634_();
-        entity.getPersistentData().m_128356_(LANDING_PROTECTION_TAG,
-                entity.m_9236_().m_46467_() + LANDING_PROTECTION_TICKS);
+        entity.resetFallDistance();
+        entity.getPersistentData().putLong(LANDING_PROTECTION_TAG,
+                entity.level().getGameTime() + LANDING_PROTECTION_TICKS);
         refreshSlowFalling(entity, LANDING_PROTECTION_TICKS);
     }
 
     private static boolean hasFallProtection(LivingEntity living) {
-        return !living.m_9236_().f_46443_ && (ACTIVE_CHUTES.containsKey(living.m_20148_())
-                || PROTECTED_MAIDS.containsKey(living.m_20148_())
+        return !living.level().isClientSide && (ACTIVE_CHUTES.containsKey(living.getUUID())
+                || PROTECTED_MAIDS.containsKey(living.getUUID())
                 || (isMaid(living) && hasTransportLock(living))
-                || living.getPersistentData().m_128454_(LANDING_PROTECTION_TAG) > living.m_9236_().m_46467_());
+                || living.getPersistentData().getLong(LANDING_PROTECTION_TAG) > living.level().getGameTime());
     }
 
     public static void onLivingFall(LivingFallEvent event) {
         if (hasFallProtection(event.getEntity())) {
-            event.getEntity().m_183634_();
+            event.getEntity().resetFallDistance();
             event.setCanceled(true);
         }
     }
 
     // 同时挡住其他模组直接提交的摔落伤害，独立于原版 LivingFallEvent 路径。
     public static void onLivingAttack(LivingAttackEvent event) {
-        if (event.getSource().m_269533_(DamageTypeTags.f_268549_) && hasFallProtection(event.getEntity())) {
-            event.getEntity().m_183634_();
+        if (event.getSource().is(DamageTypeTags.IS_FALL) && hasFallProtection(event.getEntity())) {
+            event.getEntity().resetFallDistance();
             event.setCanceled(true);
         }
     }
 
     private static void saveChute(Entity entity, ActiveChute chute) {
         CompoundTag tag = new CompoundTag();
-        tag.m_128405_("Type", chute.chuteType);
-        tag.m_128405_("Age", chute.ageTicks);
-        if (chute.ownerUuid != null) tag.m_128362_("Owner", chute.ownerUuid);
-        entity.getPersistentData().m_128365_(CHUTE_TAG, tag);
+        tag.putInt("Type", chute.chuteType);
+        tag.putInt("Age", chute.ageTicks);
+        if (chute.ownerUuid != null) tag.putUUID("Owner", chute.ownerUuid);
+        entity.getPersistentData().put(CHUTE_TAG, tag);
     }
 
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         Entity entity = event.getEntity();
         CompoundTag data = entity.getPersistentData();
-        if(entity instanceof VehicleEntity && C2WorldState.get(level).detachOnJoin(entity.m_20148_())){
-            if(data.m_128403_(CARRIER_TAG))releaseCargo(entity);
-            data.m_128473_(CARGO_TAG);
+        if(entity instanceof VehicleEntity && C2WorldState.get(level).detachOnJoin(entity.getUUID())){
+            if(data.hasUUID(CARRIER_TAG))releaseCargo(entity);
+            data.remove(CARGO_TAG);
         }
-        if (entity instanceof CargoTetherState state && data.m_128403_(CARRIER_TAG)) {
-            UUID carrierId = data.m_128342_(CARRIER_TAG);
+        if (entity instanceof CargoTetherState state && data.hasUUID(CARRIER_TAG)) {
+            UUID carrierId = data.getUUID(CARRIER_TAG);
             state.sbwautoland$setTether(CargoTetherState.WAITING_FOR_CARRIER, 0);
-            CARGO_HOLDS.put(carrierId, new CargoHold(level, carrierId, entity.m_20148_(), null));
-        } else if (isTransportC130(entity) && data.m_128403_(CARGO_TAG)) {
-            CARGO_HOLDS.putIfAbsent(entity.m_20148_(), new CargoHold(level, entity.m_20148_(), data.m_128342_(CARGO_TAG), null));
+            CARGO_HOLDS.put(carrierId, new CargoHold(level, carrierId, entity.getUUID(), null));
+        } else if (isTransportC130(entity) && data.hasUUID(CARGO_TAG)) {
+            CARGO_HOLDS.putIfAbsent(entity.getUUID(), new CargoHold(level, entity.getUUID(), data.getUUID(CARGO_TAG), null));
         }
-        if (data.m_128425_(CHUTE_TAG, 10)) {
-            CompoundTag tag = data.m_128469_(CHUTE_TAG);
-            int type = tag.m_128451_("Type");
+        if (data.contains(CHUTE_TAG, 10)) {
+            CompoundTag tag = data.getCompound(CHUTE_TAG);
+            int type = tag.getInt("Type");
             if (type == CHUTE_SINGLE || type == CHUTE_HEAVY_TRIPLE) {
-                UUID owner = tag.m_128403_("Owner") ? tag.m_128342_("Owner") : null;
-                ActiveChute chute = new ActiveChute(level, entity.m_20148_(), owner, type);
-                chute.ageTicks = tag.m_128451_("Age");
+                UUID owner = tag.hasUUID("Owner") ? tag.getUUID("Owner") : null;
+                ActiveChute chute = new ActiveChute(level, entity.getUUID(), owner, type);
+                chute.ageTicks = tag.getInt("Age");
                 chute.deployed = chute.ageTicks >= chute.deployTick;
                 startChute(entity, chute);
             }
@@ -982,17 +982,17 @@ public class AirdropManager {
     public static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         Entity entity = event.getEntity();
-        Entity.RemovalReason reason = entity.m_146911_();
-        if (reason == null || !reason.m_146965_()) return; // 普通区块卸载仍保留 NBT。
-        UUID id = entity.m_20148_();
+        Entity.RemovalReason reason = entity.getRemovalReason();
+        if (reason == null || !reason.shouldDestroy()) return; // 普通区块卸载仍保留 NBT。
+        UUID id = entity.getUUID();
         CargoHold hold = CARGO_HOLDS.remove(id);
         if (hold != null) {
-            Entity cargo = level.m_8791_(hold.vehicleUuid);
+            Entity cargo = level.getEntity(hold.vehicleUuid);
             if (cargo != null) releaseCargo(cargo);else C2WorldState.get(level).invalidate(hold.vehicleUuid);
-        } else if (entity.getPersistentData().m_128403_(CARRIER_TAG)) {
-            UUID carrier=entity.getPersistentData().m_128342_(CARRIER_TAG);
+        } else if (entity.getPersistentData().hasUUID(CARRIER_TAG)) {
+            UUID carrier=entity.getPersistentData().getUUID(CARRIER_TAG);
             CARGO_HOLDS.remove(carrier);
-            if(level.m_8791_(carrier)==null)C2WorldState.get(level).invalidate(carrier);
+            if(level.getEntity(carrier)==null)C2WorldState.get(level).invalidate(carrier);
             releaseCargo(entity);
         }
         ACTIVE_CHUTES.remove(id);
@@ -1026,20 +1026,20 @@ public class AirdropManager {
     /** 意外脱离座位后仍保留保护，直至获得单兵伞或确认实际地面支撑。 */
     private static void tickProtectedMaids() {
         for (Entity maid : new ArrayList<>(PROTECTED_MAIDS.values())) {
-            if (!maid.m_6084_() || !(maid.m_9236_() instanceof ServerLevel level)) {
-                PROTECTED_MAIDS.remove(maid.m_20148_(), maid);
+            if (!maid.isAlive() || !(maid.level() instanceof ServerLevel level)) {
+                PROTECTED_MAIDS.remove(maid.getUUID(), maid);
                 continue;
             }
             // SBW 的座位列表与原版 vehicle 字段分离，异常换座也可能留下失效的乘车关系。
-            if (maid.m_20202_() instanceof VehicleEntity mount && !mount.m_20197_().contains(maid)) {
+            if (maid.getVehicle() instanceof VehicleEntity mount && !mount.getPassengers().contains(maid)) {
                 if (!intentionalDismount(maid)) continue;
             }
             if (hasTransportLock(maid)) continue;
-            if (!maid.m_20159_()) {
-                ActiveChute rescue = new ActiveChute(level, maid.m_20148_(), null, CHUTE_SINGLE);
+            if (!maid.isPassenger()) {
+                ActiveChute rescue = new ActiveChute(level, maid.getUUID(), null, CHUTE_SINGLE);
                 if (!hasTouchdownSupport(rescue, maid)) {
-                    Vec3 velocity = maid.m_20184_();
-                    maid.m_20256_(new Vec3(velocity.f_82479_, Math.max(velocity.f_82480_, -0.17), velocity.f_82481_));
+                    Vec3 velocity = maid.getDeltaMovement();
+                    maid.setDeltaMovement(new Vec3(velocity.x, Math.max(velocity.y, -0.17), velocity.z));
                     startChute(maid, rescue);
                     continue;
                 }
@@ -1055,18 +1055,18 @@ public class AirdropManager {
         Iterator<Map.Entry<UUID, CargoHold>> it = CARGO_HOLDS.entrySet().iterator();
         while (it.hasNext()) {
             CargoHold hold = it.next().getValue();
-            Entity pe = hold.level.m_8791_(hold.planeUuid);
-            Entity ve = hold.level.m_8791_(hold.vehicleUuid);
+            Entity pe = hold.level.getEntity(hold.planeUuid);
+            Entity ve = hold.level.getEntity(hold.vehicleUuid);
             if (pe == null || ve == null) continue; // 区块暂未加载，保留关系。
-            if (!(pe instanceof VehicleEntity plane) || !plane.m_6084_() || !ve.m_6084_()) {
+            if (!(pe instanceof VehicleEntity plane) || !plane.isAlive() || !ve.isAlive()) {
                 if (ve != null) releaseCargo(ve);
                 it.remove();
                 continue;
             }
             // 如果正在滑出尾门，位置由 DropSequence 接管。
             DropSequence seq = ACTIVE_DROPS.get(hold.planeUuid);
-            ve.m_6853_(false);
-            ve.m_183634_();
+            ve.setOnGround(false);
+            ve.resetFallDistance();
             if (seq == null || !seq.vehicleSlideStarted) tetherCargo(plane, ve, 0);
         }
     }
@@ -1075,14 +1075,14 @@ public class AirdropManager {
         Iterator<Map.Entry<UUID, DropSequence>> it = ACTIVE_DROPS.entrySet().iterator();
         while (it.hasNext()) {
             DropSequence seq = it.next().getValue();
-            Entity pe = seq.level.m_8791_(seq.planeUuid);
-            if (!(pe instanceof VehicleEntity plane) || !plane.m_6084_()) {
+            Entity pe = seq.level.getEntity(seq.planeUuid);
+            if (!(pe instanceof VehicleEntity plane) || !plane.isAlive()) {
                 it.remove();
                 continue;
             }
 
             var task=AutoLandController.task(plane);
-            boolean controlled=seq.mission==null ? plane.getNthEntity(0)!=null && seq.ownerUuid.equals(plane.getNthEntity(0).m_20148_())
+            boolean controlled=seq.mission==null ? plane.getNthEntity(0)!=null && seq.ownerUuid.equals(plane.getNthEntity(0).getUUID())
                 : task!=null && seq.mission.equals(task.missionId) && !task.recallRequested && !task.returnToBase
                 && task.phase==AutoLandController.PHASE_AIRDROP_DROP && AirdropSortieManager.validPilot(plane);
             if(!controlled || seq.approved==null || !seq.approved.valid(manifest(plane),seq.vehicleReleased,seq.jumped)){
@@ -1100,37 +1100,37 @@ public class AirdropManager {
 
             // 1. 尾门打开 20 tick 后开始滑动推出步战车
             if (seq.cargoVehicleUuid != null && !seq.vehicleReleased && seq.tick >= 20) {
-                Entity ve = seq.level.m_8791_(seq.cargoVehicleUuid);
-                if (ve == null || !ve.m_6084_()) {
+                Entity ve = seq.level.getEntity(seq.cargoVehicleUuid);
+                if (ve == null || !ve.isAlive()) {
                     seq.vehicleReleased = true;
                 } else {
                     seq.vehicleSlideStarted = true;
                     seq.slideTicks++;
                     float t = seq.slideTicks / 16.0f;
                     tetherCargo(plane, ve, t);
-                    Vec3 pos = ve.m_20182_();
+                    Vec3 pos = ve.position();
 
                     // 滑出尾门时的轨道烟雾
                     if (seq.slideTicks % 2 == 0) {
-                        seq.level.m_8767_(ParticleTypes.f_123796_, pos.f_82479_, pos.f_82480_ + 1.0, pos.f_82481_,
+                        seq.level.sendParticles(ParticleTypes.CLOUD, pos.x, pos.y + 1.0, pos.z,
                                 3, 0.4, 0.2, 0.4, 0.02);
                     }
 
                     if (seq.slideTicks >= 16 && cargoClearOfPlane(plane, (VehicleEntity) ve)) {
                         // 尾部的 OBB 与载具 AABB 完全分离后，才恢复碰撞并进入伞降托管。
                         // 先登记重装伞，随后撤销系留，车内女仆的保护连续生效。
-                        startChute(ve, new ActiveChute(seq.level, ve.m_20148_(), seq.ownerUuid, CHUTE_HEAVY_TRIPLE));
+                        startChute(ve, new ActiveChute(seq.level, ve.getUUID(), seq.ownerUuid, CHUTE_HEAVY_TRIPLE));
                         CARGO_HOLDS.remove(seq.planeUuid);
                         releaseCargo(ve);
                         Vec3 back = getPlaneBackwardDir(plane);
-                        Vec3 planeVel = plane.m_20184_();
-                        ve.m_20256_(new Vec3(
-                                planeVel.f_82479_ * 0.45 + back.f_82479_ * 0.35,
+                        Vec3 planeVel = plane.getDeltaMovement();
+                        ve.setDeltaMovement(new Vec3(
+                                planeVel.x * 0.45 + back.x * 0.35,
                                 -0.25,
-                                planeVel.f_82481_ * 0.45 + back.f_82481_ * 0.35));
-                        ve.m_183634_();
-                        seq.level.m_6263_(null, pos.f_82479_, pos.f_82480_, pos.f_82481_,
-                                SoundEvents.f_12317_, SoundSource.NEUTRAL, 1.4f, 0.85f);
+                                planeVel.z * 0.45 + back.z * 0.35));
+                        ve.resetFallDistance();
+                        seq.level.playSound(null, pos.x, pos.y, pos.z,
+                                SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.NEUTRAL, 1.4f, 0.85f);
                         seq.vehicleReleased = true;
                         seq.nextTroopTick = seq.tick + 12;
                     }
@@ -1141,8 +1141,8 @@ public class AirdropManager {
             boolean readyForTroops = (seq.cargoVehicleUuid == null && seq.tick >= 20) || seq.vehicleReleased;
             if (readyForTroops && seq.tick >= seq.nextTroopTick) {
                 Entity nextTroop = null;
-                for (Entity p : new ArrayList<>(plane.m_20197_())) {
-                    if (plane.getSeatIndex(p) != 0 && isMaid(p) && seq.approved.troops.contains(p.m_20148_())) {
+                for (Entity p : new ArrayList<>(plane.getPassengers())) {
+                    if (plane.getSeatIndex(p) != 0 && isMaid(p) && seq.approved.troops.contains(p.getUUID())) {
                         nextTroop = p;
                         break;
                     }
@@ -1154,14 +1154,14 @@ public class AirdropManager {
                         seq.nextTroopTick = seq.tick + 8;
                         continue;
                     }
-                    seq.jumped.add(nextTroop.m_20148_());
-                    nextTroop.m_6021_(exitPos.f_82479_, exitPos.f_82480_, exitPos.f_82481_);
+                    seq.jumped.add(nextTroop.getUUID());
+                    nextTroop.teleportTo(exitPos.x, exitPos.y, exitPos.z);
                     Vec3 back = getPlaneBackwardDir(plane);
-                    nextTroop.m_20256_(new Vec3(back.f_82479_ * 0.3, -0.2, back.f_82481_ * 0.3));
-                    nextTroop.m_183634_();
-                    startChute(nextTroop, new ActiveChute(seq.level, nextTroop.m_20148_(), seq.ownerUuid, CHUTE_SINGLE));
-                    seq.level.m_6263_(null, exitPos.f_82479_, exitPos.f_82480_, exitPos.f_82481_,
-                            SoundEvents.f_11891_, SoundSource.NEUTRAL, 1.0f, 1.1f);
+                    nextTroop.setDeltaMovement(new Vec3(back.x * 0.3, -0.2, back.z * 0.3));
+                    nextTroop.resetFallDistance();
+                    startChute(nextTroop, new ActiveChute(seq.level, nextTroop.getUUID(), seq.ownerUuid, CHUTE_SINGLE));
+                    seq.level.playSound(null, exitPos.x, exitPos.y, exitPos.z,
+                            SoundEvents.ENDER_DRAGON_DEATH, SoundSource.NEUTRAL, 1.0f, 1.1f);
                     seq.nextTroopTick = seq.tick + 8;
                 } else {
                     if (seq.closeHatchTick < 0) {
@@ -1181,26 +1181,26 @@ public class AirdropManager {
         Iterator<Map.Entry<UUID, ActiveChute>> it = ACTIVE_CHUTES.entrySet().iterator();
         while (it.hasNext()) {
             ActiveChute chute = it.next().getValue();
-            Entity e = chute.level.m_8791_(chute.entityUuid);
-            if (e == null || !e.m_6084_()) {
+            Entity e = chute.level.getEntity(chute.entityUuid);
+            if (e == null || !e.isAlive()) {
                 it.remove();
                 continue;
             }
 
             chute.ageTicks++;
-            e.m_183634_(); // 始终清除摔落伤害
+            e.resetFallDistance(); // 始终清除摔落伤害
             if (chute.chuteType == CHUTE_SINGLE && chute.ageTicks % 10 == 0) {
                 refreshSlowFalling(e, 60);
             }
-            for (Entity passenger : e.m_20197_()) {
+            for (Entity passenger : e.getPassengers()) {
                 lockMaidForTransport(passenger);
-                passenger.m_183634_();
+                passenger.resetFallDistance();
             }
 
             // 开伞前拉出牵引伞白烟
             if (!chute.deployed && chute.ageTicks < chute.deployTick) {
                 if (chute.ageTicks % 2 == 0) {
-                    chute.level.m_8767_(ParticleTypes.f_123796_, e.m_20185_(), e.m_20186_() + 2.5, e.m_20189_(),
+                    chute.level.sendParticles(ParticleTypes.CLOUD, e.getX(), e.getY() + 2.5, e.getZ(),
                             2, 0.25, 0.2, 0.25, 0.01);
                 }
             }
@@ -1208,35 +1208,35 @@ public class AirdropManager {
             // 开伞瞬间
             if (!chute.deployed && chute.ageTicks >= chute.deployTick) {
                 chute.deployed = true;
-                chute.level.m_6263_(null, e.m_20185_(), e.m_20186_() + 4.0, e.m_20189_(),
-                        SoundEvents.f_11891_, SoundSource.NEUTRAL,
+                chute.level.playSound(null, e.getX(), e.getY() + 4.0, e.getZ(),
+                        SoundEvents.ENDER_DRAGON_DEATH, SoundSource.NEUTRAL,
                         chute.chuteType == CHUTE_HEAVY_TRIPLE ? 2.0f : 1.1f, 0.75f);
-                chute.level.m_8767_(ParticleTypes.f_123796_, e.m_20185_(), e.m_20186_() + 5.0, e.m_20189_(),
+                chute.level.sendParticles(ParticleTypes.CLOUD, e.getX(), e.getY() + 5.0, e.getZ(),
                         12, 1.5, 0.6, 1.5, 0.04);
             }
 
             // 伞降稳速控制
             if (chute.deployed) {
-                Vec3 v = e.m_20184_();
+                Vec3 v = e.getDeltaMovement();
                 double targetVy = (chute.chuteType == CHUTE_HEAVY_TRIPLE) ? -0.22 : -0.17;
-                double newVy = Math.max(v.f_82480_, targetVy);
+                double newVy = Math.max(v.y, targetVy);
                 // 防止重型载具重力覆盖：直接温柔拉向 targetVy
                 if (chute.chuteType == CHUTE_HEAVY_TRIPLE) {
-                    newVy = Mth.m_14139_(0.35, v.f_82480_, targetVy);
+                    newVy = Mth.lerp(0.35, v.y, targetVy);
                     if (newVy < targetVy) newVy = targetVy;
                 }
-                e.m_20256_(new Vec3(v.f_82479_ * 0.93, newVy, v.f_82481_ * 0.93));
-                e.f_19864_ = true;
+                e.setDeltaMovement(new Vec3(v.x * 0.93, newVy, v.z * 0.93));
+                e.hurtMarked = true;
             }
 
             // onGround / isInWater 可能来自前一帧或 SBW 的 OBB 缓存，必须验证当前真实接触面。
             boolean supported = hasTouchdownSupport(chute, e);
-            if (!supported) e.m_6853_(false);
-            boolean touchedDown = chute.ageTicks >= 18 && supported && e.m_20184_().f_82480_ <= 0.03;
+            if (!supported) e.setOnGround(false);
+            boolean touchedDown = chute.ageTicks >= 18 && supported && e.getDeltaMovement().y <= 0.03;
 
             if (touchedDown) {
                 onChuteTouchdown(chute, e);
-                e.getPersistentData().m_128473_(CHUTE_TAG);
+                e.getPersistentData().remove(CHUTE_TAG);
                 it.remove();
             } else {
                 saveChute(e, chute);
@@ -1250,7 +1250,7 @@ public class AirdropManager {
             OBB collision = vehicle.getCollisionOBB();
             if (collision != null) return OBB.getWorldAABB(collision);
         }
-        return entity.m_20191_();
+        return entity.getBoundingBox();
     }
 
     private static boolean hasTouchdownSupport(ActiveChute chute, Entity entity) {
@@ -1258,18 +1258,18 @@ public class AirdropManager {
         // 单兵需接近脚底接触；重装 OBB 容许少量履带、坡地和物理误差。
         double depth = chute.chuteType == CHUTE_HEAVY_TRIPLE ? 0.45 : 0.025;
         double above = chute.chuteType == CHUTE_HEAVY_TRIPLE ? 0.25 : 0.025;
-        AABB probe = new AABB(box.f_82288_, box.f_82289_ - depth, box.f_82290_,
-                box.f_82291_, box.f_82289_ + above, box.f_82293_);
-        if (Double.isFinite(AirdropLanding.highestSupport(probe, chute.level.m_186434_(entity, probe)))) return true;
+        AABB probe = new AABB(box.minX, box.minY - depth, box.minZ,
+                box.maxX, box.minY + above, box.maxZ);
+        if (Double.isFinite(AirdropLanding.highestSupport(probe, chute.level.getBlockCollisions(entity, probe)))) return true;
 
         // 检查水体的实际液面高度，包括脚底已经少量没入水中的情况。
-        for (int x = Mth.m_14107_(probe.f_82288_); x <= Mth.m_14107_(probe.f_82291_); x++) {
-            for (int z = Mth.m_14107_(probe.f_82290_); z <= Mth.m_14107_(probe.f_82293_); z++) {
-                for (int y = Mth.m_14107_(probe.f_82289_); y <= Mth.m_14107_(probe.f_82292_); y++) {
+        for (int x = Mth.floor(probe.minX); x <= Mth.floor(probe.maxX); x++) {
+            for (int z = Mth.floor(probe.minZ); z <= Mth.floor(probe.maxZ); z++) {
+                for (int y = Mth.floor(probe.minY); y <= Mth.floor(probe.maxY); y++) {
                     BlockPos pos = new BlockPos(x, y, z);
-                    FluidState fluid = chute.level.m_6425_(pos);
-                    if (fluid.m_205070_(FluidTags.f_13131_)
-                            && AirdropLanding.touchesWater(probe, x, y, z, fluid.m_76155_(chute.level, pos))) return true;
+                    FluidState fluid = chute.level.getFluidState(pos);
+                    if (fluid.is(FluidTags.WATER)
+                            && AirdropLanding.touchesWater(probe, x, y, z, fluid.getHeight(chute.level, pos))) return true;
                 }
             }
         }
@@ -1278,66 +1278,66 @@ public class AirdropManager {
 
     private static Vec3 findInfantryLanding(ServerLevel level, Entity infantry, double x, double z, double groundY) {
         // 以步战车接触地面高度为基准，避开树冠、洞顶及深沟等远离车身的高度面。
-        double half = infantry.m_20205_() * 0.5;
+        double half = infantry.getBbWidth() * 0.5;
         double foot = Math.min(half, 0.20);
         AABB probe = new AABB(x - foot, groundY - 1.5, z - foot,
                 x + foot, groundY + 1.5, z + foot);
-        double y = AirdropLanding.highestSupport(probe, level.m_186434_(infantry, probe));
+        double y = AirdropLanding.highestSupport(probe, level.getBlockCollisions(infantry, probe));
         if (!Double.isFinite(y)) return null;
         AABB body = new AABB(x - half, y + 0.001, z - half,
-                x + half, y + infantry.m_20206_(), z + half);
-        if (!level.m_45756_(infantry, body)) return null;
+                x + half, y + infantry.getBbHeight(), z + half);
+        if (!level.noCollision(infantry, body)) return null;
         return new Vec3(x, y, z);
     }
 
     /** Find a separate supported and collision-free exit before releasing a ground crew member. */
     public static boolean dismountCrewSafely(VehicleEntity vehicle, Entity maid, int index) {
-        if (!(vehicle.m_9236_() instanceof ServerLevel level) || maid.m_20202_() != vehicle) return false;
+        if (!(vehicle.level() instanceof ServerLevel level) || maid.getVehicle() != vehicle) return false;
         Vec3 back = getPlaneBackwardDir(vehicle);
-        Vec3 right = new Vec3(-back.f_82481_, 0, back.f_82479_);
+        Vec3 right = new Vec3(-back.z, 0, back.x);
         AABB bounds = landingBounds(vehicle);
-        double radius = Math.max(4.8, Math.max(bounds.m_82362_(), bounds.m_82385_()) * 0.5 + 1.0);
+        double radius = Math.max(4.8, Math.max(bounds.getXsize(), bounds.getZsize()) * 0.5 + 1.0);
         for (int attempt = 0; attempt < 16; attempt++) {
             double angle = Math.toRadians(25 * (index % 3 - 1) + (attempt % 8) * 45);
             double distance = radius + (attempt / 8) * 1.5;
-            double x = vehicle.m_20185_() + distance * (Math.cos(angle) * back.f_82479_ + Math.sin(angle) * right.f_82479_);
-            double z = vehicle.m_20189_() + distance * (Math.cos(angle) * back.f_82481_ + Math.sin(angle) * right.f_82481_);
-            Vec3 exit = findInfantryLanding(level, maid, x, z, bounds.f_82289_);
+            double x = vehicle.getX() + distance * (Math.cos(angle) * back.x + Math.sin(angle) * right.x);
+            double z = vehicle.getZ() + distance * (Math.cos(angle) * back.z + Math.sin(angle) * right.z);
+            Vec3 exit = findInfantryLanding(level, maid, x, z, bounds.minY);
             if (exit == null) continue;
-            BlockPos feet = new BlockPos(Mth.m_14107_(exit.f_82479_), Mth.m_14107_(exit.f_82480_ + 0.1), Mth.m_14107_(exit.f_82481_));
-            if (!level.m_6425_(feet).m_76178_()) continue;
+            BlockPos feet = new BlockPos(Mth.floor(exit.x), Mth.floor(exit.y + 0.1), Mth.floor(exit.z));
+            if (!level.getFluidState(feet).isEmpty()) continue;
             if (!intentionalDismount(maid)) return false;
             unlockMaidAfterLanding(maid);
             grantLandingProtection(maid);
-            maid.m_6021_(exit.f_82479_, exit.f_82480_, exit.f_82481_);
-            maid.m_183634_();
-            maid.m_20256_(Vec3.f_82478_);
+            maid.teleportTo(exit.x, exit.y, exit.z);
+            maid.resetFallDistance();
+            maid.setDeltaMovement(Vec3.ZERO);
             return true;
         }
         return false;
     }
 
     private static void onChuteTouchdown(ActiveChute chute, Entity e) {
-        e.m_183634_();
-        e.m_20242_(false);
-        e.m_20256_(Vec3.f_82478_);
+        e.resetFallDistance();
+        e.setNoGravity(false);
+        e.setDeltaMovement(Vec3.ZERO);
 
         // 落地烟尘粒子与音效
-        chute.level.m_8767_(ParticleTypes.f_123777_, e.m_20185_(), e.m_20186_() + 0.4, e.m_20189_(),
+        chute.level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, e.getX(), e.getY() + 0.4, e.getZ(),
                 chute.chuteType == CHUTE_HEAVY_TRIPLE ? 28 : 10,
                 chute.chuteType == CHUTE_HEAVY_TRIPLE ? 2.2 : 0.7,
                 0.3,
                 chute.chuteType == CHUTE_HEAVY_TRIPLE ? 2.2 : 0.7,
                 0.05);
-        chute.level.m_6263_(null, e.m_20185_(), e.m_20186_(), e.m_20189_(),
-                chute.chuteType == CHUTE_HEAVY_TRIPLE ? SoundEvents.f_12031_ : SoundEvents.f_12317_,
+        chute.level.playSound(null, e.getX(), e.getY(), e.getZ(),
+                chute.chuteType == CHUTE_HEAVY_TRIPLE ? SoundEvents.LAVA_EXTINGUISH : SoundEvents.PLAYER_ATTACK_SWEEP,
                 SoundSource.NEUTRAL, 1.3f, 0.8f);
 
         if (e instanceof VehicleEntity vehicle) {
             if (chute.ownerUuid != null) {
-                ServerPlayer owner = chute.level.m_7654_().m_6846_().m_11259_(chute.ownerUuid);
+                ServerPlayer owner = chute.level.getServer().getPlayerList().getPlayer(chute.ownerUuid);
                 if (owner != null) {
-                    owner.m_213846_(Component.m_237113_("§a[重装空投] 载具已安全着陆！"));
+                    owner.sendSystemMessage(Component.literal("§a[重装空投] 载具已安全着陆！"));
                 }
             }
         } else {
@@ -1358,9 +1358,9 @@ public class AirdropManager {
         for (ActiveChute c : ACTIVE_CHUTES.values()) {
             float openProg = c.openProgress();
             if (openProg <= 0.0f) continue;
-            Entity e = c.level.m_8791_(c.entityUuid);
-            if (e == null || !e.m_6084_()) continue;
-            entries.add(new NetworkHandler.ChuteEntry(e.m_19879_(), c.chuteType, openProg));
+            Entity e = c.level.getEntity(c.entityUuid);
+            if (e == null || !e.isAlive()) continue;
+            entries.add(new NetworkHandler.ChuteEntry(e.getId(), c.chuteType, openProg));
         }
         NetworkHandler.broadcastChutes(entries);
     }

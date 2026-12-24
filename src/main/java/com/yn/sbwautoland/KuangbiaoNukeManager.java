@@ -75,7 +75,7 @@ public final class KuangbiaoNukeManager {
                 yaw = (float) Math.toDegrees(Math.atan2(-vx, vz));
             }
             if (chuteDeployed) {
-                pitch = Mth.m_14179_(0.15f, pitch, 72.0f);
+                pitch = Mth.lerp(0.15f, pitch, 72.0f);
             } else {
                 pitch = (float) -Math.toDegrees(Math.atan2(vy, Math.max(0.05, h)));
             }
@@ -90,20 +90,30 @@ public final class KuangbiaoNukeManager {
 
     public static boolean isQ5(Entity e) {
         if (!(e instanceof VehicleEntity)) return false;
-        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(e.m_6095_());
-        return id != null && "dragonrise_reforge".equals(id.m_135827_()) && "q5".equals(id.m_135815_());
+        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(e.getType());
+        return id != null && "dragonrise_reforge".equals(id.getNamespace()) && "q5".equals(id.getPath());
     }
 
     public static boolean isQ5Loaded(VehicleEntity v) {
-        return isQ5(v) && v.getPersistentData().m_128471_(TAG_LOADED);
+        return isQ5(v) && v.getPersistentData().getBoolean(TAG_LOADED);
+    }
+
+    public static boolean isQ5LoadedClientSafe(VehicleEntity v) {
+        if (v.level().isClientSide) {
+            Boolean mounted = net.minecraftforge.fml.DistExecutor.unsafeCallWhenOn(
+                    net.minecraftforge.api.distmarker.Dist.CLIENT,
+                    () -> () -> ClientBridge.mounted(v.getId()));
+            return Boolean.TRUE.equals(mounted);
+        }
+        return isQ5Loaded(v);
     }
 
     public static void setQ5Loaded(VehicleEntity v, boolean loaded) {
         if (!isQ5(v)) return;
-        C2Server.revoke(v.m_20148_());
+        C2Server.revoke(v.getUUID());
         var data=v.getPersistentData();
-        data.m_128356_("c2_mount",data.m_128454_("c2_mount")+1);
-        data.m_128379_(TAG_LOADED, loaded);
+        data.putLong("c2_mount",data.getLong("c2_mount")+1);
+        data.putBoolean(TAG_LOADED, loaded);
     }
 
     /** Places a new maintenance cradle (initially loaded with 1 Kuangbiao-1 for convenience). */
@@ -111,7 +121,7 @@ public final class KuangbiaoNukeManager {
         KuangbiaoNukeData data = KuangbiaoNukeData.get(level);
         KuangbiaoNukeData.Cradle c = new KuangbiaoNukeData.Cradle(data.nextId++, x, y, z, yaw, true);
         data.cradles.add(c);
-        data.m_77762_();
+        data.setDirty();
         broadcastSync(level);
         return c;
     }
@@ -135,7 +145,7 @@ public final class KuangbiaoNukeManager {
         KuangbiaoNukeData data = KuangbiaoNukeData.get(level);
         boolean removed = data.cradles.remove(target);
         if (removed) {
-            data.m_77762_();
+            data.setDirty();
             broadcastSync(level);
         }
         return removed;
@@ -145,9 +155,9 @@ public final class KuangbiaoNukeManager {
         AABB box = new AABB(x - maxDist, y - maxDist, z - maxDist, x + maxDist, y + maxDist, z + maxDist);
         VehicleEntity best = null;
         double bestSq = maxDist * maxDist;
-        for (Entity e : level.m_45933_(null, box)) {
-            if (e instanceof VehicleEntity v && v.m_6084_() && isQ5(v)) {
-                double d2 = v.m_20275_(x, y, z);
+        for (Entity e : level.getEntities(null, box)) {
+            if (e instanceof VehicleEntity v && v.isAlive() && isQ5(v)) {
+                double d2 = v.distanceToSqr(x, y, z);
                 if (d2 <= bestSq) {
                     bestSq = d2;
                     best = v;
@@ -162,32 +172,32 @@ public final class KuangbiaoNukeManager {
         KuangbiaoNukeData data = KuangbiaoNukeData.get(level);
         VehicleEntity q5 = findNearestQ5(level, cradle.x, cradle.y, cradle.z, CRADLE_MOUNT_RANGE);
         if (q5 == null) {
-            player.m_5661_(Component.m_237113_("§e[狂飙一号] 托架 16 格内未检测到强-5（当前状态："
+            player.displayClientMessage(Component.literal("§e[狂飙一号] 托架 16 格内未检测到强-5（当前状态："
                     + (cradle.loaded ? "§a已装载待命" : "§7空架，需手持「狂飙一号」手动补弹") + "§e）。"), true);
             return false;
         }
         if(UnitRegistry.busy(q5)||AutoLandController.task(q5)!=null)return false;
         if (cradle.loaded) {
             if (isQ5Loaded(q5)) {
-                player.m_5661_(Component.m_237113_("§e[狂飙一号] 旁边的强-5 机腹已挂载氢弹，无需重复装挂。"), true);
+                player.displayClientMessage(Component.literal("§e[狂飙一号] 旁边的强-5 机腹已挂载氢弹，无需重复装挂。"), true);
                 return false;
             }
             cradle.loaded = false;
             setQ5Loaded(q5, true);
-            data.m_77762_();
+            data.setDirty();
             broadcastSync(level);
-            player.m_5661_(Component.m_237113_("§a[狂飙一号] 已将氢弹从保养托架装挂至强-5 机腹！（托架已空，返航后需手动补弹）"), false);
+            player.displayClientMessage(Component.literal("§a[狂飙一号] 已将氢弹从保养托架装挂至强-5 机腹！（托架已空，返航后需手动补弹）"), false);
             return true;
         } else {
             if (!isQ5Loaded(q5)) {
-                player.m_5661_(Component.m_237113_("§7[狂飙一号] 托架与强-5 机腹均为空，请手持「狂飙一号」右键托架手动补弹。"), true);
+                player.displayClientMessage(Component.literal("§7[狂飙一号] 托架与强-5 机腹均为空，请手持「狂飙一号」右键托架手动补弹。"), true);
                 return false;
             }
             setQ5Loaded(q5, false);
             cradle.loaded = true;
-            data.m_77762_();
+            data.setDirty();
             broadcastSync(level);
-            player.m_5661_(Component.m_237113_("§b[狂飙一号] 已从强-5 机腹安全卸下氢弹，放回保养托架维护！"), false);
+            player.displayClientMessage(Component.literal("§b[狂飙一号] 已从强-5 机腹安全卸下氢弹，放回保养托架维护！"), false);
             return true;
         }
     }
@@ -195,14 +205,14 @@ public final class KuangbiaoNukeManager {
     /** Manually reloads an empty cradle using the Kuangbiao-1 bomb item. */
     public static boolean manualReloadCradle(ServerPlayer player, ServerLevel level, KuangbiaoNukeData.Cradle cradle) {
         if (cradle.loaded) {
-            player.m_5661_(Component.m_237113_("§e[狂飙一号] 该保养托架上已经有一枚氢弹正在保养中。"), true);
+            player.displayClientMessage(Component.literal("§e[狂飙一号] 该保养托架上已经有一枚氢弹正在保养中。"), true);
             return false;
         }
         KuangbiaoNukeData data = KuangbiaoNukeData.get(level);
         cradle.loaded = true;
-        data.m_77762_();
+        data.setDirty();
         broadcastSync(level);
-        player.m_5661_(Component.m_237113_("§a[狂飙一号] 已手动将新的「狂飙一号」氢弹安放至保养托架！"), false);
+        player.displayClientMessage(Component.literal("§a[狂飙一号] 已手动将新的「狂飙一号」氢弹安放至保养托架！"), false);
         return true;
     }
 
@@ -215,7 +225,7 @@ public final class KuangbiaoNukeManager {
         double bestSq = CRADLE_MOUNT_RANGE * CRADLE_MOUNT_RANGE;
         for (KuangbiaoNukeData.Cradle c : data.cradles) {
             if (!c.loaded) continue;
-            double d2 = q5.m_20275_(c.x, c.y, c.z);
+            double d2 = q5.distanceToSqr(c.x, c.y, c.z);
             if (d2 <= bestSq) {
                 bestSq = d2;
                 best = c;
@@ -223,17 +233,17 @@ public final class KuangbiaoNukeManager {
         }
         if (best == null) {
             if (commander != null) {
-                commander.m_5661_(Component.m_237113_(
+                commander.displayClientMessage(Component.literal(
                         "§c[绝密管制] 强-5 机腹为空，且 16 格内没有已装弹的「狂飙一号核弹保养托架」！请先手动补弹。"), false);
             }
             return false;
         }
         best.loaded = false;
         setQ5Loaded(q5, true);
-        data.m_77762_();
+        data.setDirty();
         broadcastSync(level);
         if (commander != null) {
-            commander.m_5661_(Component.m_237113_(
+            commander.displayClientMessage(Component.literal(
                     "§6§l[绝密指令] 狂飙一号已从保养托架自动装挂至强-5 机腹（托架已空，返航后需手动补弹）！"), false);
         }
         return true;
@@ -244,21 +254,21 @@ public final class KuangbiaoNukeManager {
         handleManualRelease(player,false);
     }
     static void handleManualRelease(ServerPlayer player,boolean confirmKey) {
-        if (player == null || !(player.m_9236_() instanceof ServerLevel level)) return;
+        if (player == null || !(player.level() instanceof ServerLevel level)) return;
         if (!SbwAutoLandConfig.enableKuangbiaoNuke()) {
-            player.m_5661_(Component.m_237113_("§c[狂飙一号] 本服务器已禁用该武器。"), true);
+            player.displayClientMessage(Component.literal("§c[狂飙一号] 本服务器已禁用该武器。"), true);
             return;
         }
-        if (!(player.m_20202_() instanceof VehicleEntity v) || !isQ5(v) || v.getSeatIndex(player) != 0 || v.isWreck()) {
+        if (!(player.getVehicle() instanceof VehicleEntity v) || !isQ5(v) || v.getSeatIndex(player) != 0 || v.isWreck()) {
             return;
         }
         if (UnitRegistry.busy(v))return;
         if (!isQ5Loaded(v)) {
-            player.m_5661_(Component.m_237113_("§e[狂飙一号] 当前强-5 机腹未挂载氢弹！请先在保养托架处装挂。"), true);
+            player.displayClientMessage(Component.literal("§e[狂飙一号] 当前强-5 机腹未挂载氢弹！请先在保养托架处装挂。"), true);
             return;
         }
-        if (v.m_20096_()) {
-            player.m_5661_(Component.m_237113_("§c[安全锁] 强-5 尚未离地，核弹保险未解除！"), true);
+        if (v.onGround()) {
+            player.displayClientMessage(Component.literal("§c[安全锁] 强-5 尚未离地，核弹保险未解除！"), true);
             return;
         }
         if(!C2Server.manualConfirmation(player,v,confirmKey))return;
@@ -271,50 +281,50 @@ public final class KuangbiaoNukeManager {
         if (!C2Server.release(level,q5,commander,aimTarget))return false;
         setQ5Loaded(q5, false);
 
-        Vec3 vel = q5.m_20184_();
-        double bx = q5.m_20185_();
-        double by = q5.m_20186_() + 0.55;
-        double bz = q5.m_20189_();
+        Vec3 vel = q5.getDeltaMovement();
+        double bx = q5.getX();
+        double by = q5.getY() + 0.55;
+        double bz = q5.getZ();
 
         double vx, vy, vz;
         if (aimTarget != null) {
             // Solve toss trajectory: ~30 ticks to apex, then ~55 ticks parachute descent over target
-            double dx = aimTarget.f_82479_ - bx;
-            double dz = aimTarget.f_82481_ - bz;
+            double dx = aimTarget.x - bx;
+            double dz = aimTarget.z - bz;
             double horizDist = Math.hypot(dx, dz);
-            double dirX = horizDist > 0.1 ? dx / horizDist : -Math.sin(Math.toRadians(q5.m_146908_()));
-            double dirZ = horizDist > 0.1 ? dz / horizDist : Math.cos(Math.toRadians(q5.m_146908_()));
+            double dirX = horizDist > 0.1 ? dx / horizDist : -Math.sin(Math.toRadians(q5.getYRot()));
+            double dirZ = horizDist > 0.1 ? dz / horizDist : Math.cos(Math.toRadians(q5.getYRot()));
             // Target horizontal reach ~38 effective ticks before parachute kills horizontal velocity
-            double tossH = Mth.m_14008_(horizDist / 38.0, 1.4, 3.6);
+            double tossH = Mth.clamp(horizDist / 38.0, 1.4, 3.6);
             vx = dirX * tossH;
             vz = dirZ * tossH;
             vy = 1.28; // High 35~40 deg toss-up arc
         } else {
-            double yawRad = Math.toRadians(q5.m_146908_());
+            double yawRad = Math.toRadians(q5.getYRot());
             double fwdX = -Math.sin(yawRad);
             double fwdZ = Math.cos(yawRad);
-            double hSpeed = Math.max(1.2, Math.hypot(vel.f_82479_, vel.f_82481_));
+            double hSpeed = Math.max(1.2, Math.hypot(vel.x, vel.z));
             vx = fwdX * hSpeed * 1.05;
             vz = fwdZ * hSpeed * 1.05;
             // Inherit upward nose pitch for player manual toss bombing
-            double pitchRad = Math.toRadians(-q5.m_146909_());
+            double pitchRad = Math.toRadians(-q5.getXRot());
             vy = Math.max(0.45, Math.sin(pitchRad) * hSpeed + 0.55);
         }
 
         FlyingBomb bomb = new FlyingBomb(nextBombId++, level, bx, by, bz, vx, vy, vz,
-                q5.m_20148_(), commander != null ? commander.m_20148_() : null);
+                q5.getUUID(), commander != null ? commander.getUUID() : null);
         ACTIVE_BOMBS.add(bomb);
         broadcastSync(level);
 
         if (commander != null) {
-            commander.m_5661_(Component.m_237113_("§6§l[狂飙一号] 氢弹已甩投离机！抵达抛物线顶点将自动开伞延时空爆，请立即拉起脱离！"), false);
+            commander.displayClientMessage(Component.literal("§6§l[狂飙一号] 氢弹已甩投离机！抵达抛物线顶点将自动开伞延时空爆，请立即拉起脱离！"), false);
         }
         return true;
     }
 
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        ServerLevel overworld = event.getServer().m_129783_();
+        ServerLevel overworld = event.getServer().overworld();
         if (overworld == null) return;
 
         // Tick flying Kuangbiao-1 bombs (Fuse Option A: parabolic apex -> retardation chute -> airburst at +17m AGL)
@@ -335,7 +345,7 @@ public final class KuangbiaoNukeManager {
                     b.chuteOpen = Math.min(1.0f, b.chuteOpen + 0.12f);
                     b.vx *= 0.88;
                     b.vz *= 0.88;
-                    b.vy = Mth.m_14139_(0.22, b.vy, -0.32);
+                    b.vy = Mth.lerp(0.22, b.vy, -0.32);
                 }
 
                 b.x += b.vx;
@@ -350,15 +360,15 @@ public final class KuangbiaoNukeManager {
                     else if(b.age%20==1)ChunkForceLoadManager.around(b.level,"visual",gx,gz,0);
                     continue;
                 }
-                int groundY = b.level.m_6924_(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, gx, gz);
+                int groundY = b.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, gx, gz);
 
                 boolean airburst = (b.chuteDeployed && b.y <= groundY + 17.0)
                         || b.y <= groundY + 2.0
                         || b.age >= 300;
                 if (airburst) {
                     double detY = Math.max(groundY + 14.0, b.y);
-                    Entity launcher = b.launcherVehicleUuid != null ? b.level.m_8791_(b.launcherVehicleUuid) : null;
-                    Entity commander = b.commanderUuid != null ? b.level.m_8791_(b.commanderUuid) : null;
+                    Entity launcher = b.launcherVehicleUuid != null ? b.level.getEntity(b.launcherVehicleUuid) : null;
+                    Entity commander = b.commanderUuid != null ? b.level.getEntity(b.commanderUuid) : null;
                     detonateAirburst(b.level, b.x, detY, groundY, b.z, b.launcherVehicleUuid,
                             commander != null ? commander : launcher);
                     it.remove();
@@ -368,7 +378,7 @@ public final class KuangbiaoNukeManager {
 
         if (++syncTicker >= 4 || !ACTIVE_BOMBS.isEmpty()) {
             syncTicker = 0;
-            for (ServerLevel level : event.getServer().m_129785_()) broadcastSync(level);
+            for (ServerLevel level : event.getServer().getAllLevels()) broadcastSync(level);
         }
     }
 
@@ -380,28 +390,28 @@ public final class KuangbiaoNukeManager {
      */
     public static boolean isNuclearFriendly(Entity e) {
         if (e == null) return true;
-        if (e.m_19880_().contains(TAG_IFF_FRIENDLY) || e.m_19880_().contains("c2_friendly")
-                || e.getPersistentData().m_128471_(TAG_IFF_FRIENDLY)) {
+        if (e.getTags().contains(TAG_IFF_FRIENDLY) || e.getTags().contains("c2_friendly")
+                || e.getPersistentData().getBoolean(TAG_IFF_FRIENDLY)) {
             return true;
         }
         if (IffIdentifierItem.hasIdentifier(e)) return true;
-        if (e instanceof Player p && (p.m_7500_() || p.m_5833_())) return true;
+        if (e instanceof Player p && (p.isCreative() || p.isSpectator())) return true;
         if (UnitRegistry.busy(e) || EngagementPolicy.missionPilot(e)) return true;
         return false;
     }
 
     private static boolean isProtectedVehicle(ServerLevel level, VehicleEntity v, UUID launcherVehicleUuid) {
-        if (v == null || !v.m_6084_() || v.isWreck()) return true;
-        if (launcherVehicleUuid != null && launcherVehicleUuid.equals(v.m_20148_())) return true;
+        if (v == null || !v.isAlive() || v.isWreck()) return true;
+        if (launcherVehicleUuid != null && launcherVehicleUuid.equals(v.getUUID())) return true;
         if (isNuclearFriendly(v)) return true;
         if (AutoLandController.task(v) != null
                 || AirdropManager.isCargoTethered(v) || AirdropManager.isChuteActive(v)) {
             return true;
         }
         for (var a : AirportConfig.getAirports()) {
-            if (a.bounds().m_82390_(v.m_20182_())) return true;
+            if (a.bounds().contains(v.position())) return true;
         }
-        for (Entity passenger : v.m_20197_()) {
+        for (Entity passenger : v.getPassengers()) {
             if (isNuclearFriendly(passenger)) return true;
         }
         return false;
@@ -412,7 +422,7 @@ public final class KuangbiaoNukeManager {
         int gx = (int) Math.floor(x);
         int gz = (int) Math.floor(z);
         if (!ChunkForceLoadManager.loaded(level, gx, gz)) return;
-        int groundY = level.m_6924_(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, gx, gz);
+        int groundY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, gx, gz);
         double detY = groundY + 14.0;
         if (visualOnly) {
             NetworkHandler.broadcastKuangbiaoDetonate(level, x, detY, groundY, z);
@@ -434,20 +444,20 @@ public final class KuangbiaoNukeManager {
         NetworkHandler.broadcastKuangbiaoDetonate(level, x, y, groundY, z);
 
         float damageScale = (float) SbwAutoLandConfig.kuangbiaoDamageScale();
-        DamageSource radPenetrate = ModDamageTypes.causeVehicleExplosionDamage(level.m_9598_(), null, attacker);
+        DamageSource radPenetrate = ModDamageTypes.causeVehicleExplosionDamage(level.registryAccess(), null, attacker);
         double maxR = INFANTRY_BLAST_RADIUS;
         AABB area = new AABB(x - maxR, groundY - 32.0, z - maxR, x + maxR, groundY + 130.0, z + maxR);
-        List<Entity> candidates = new ArrayList<>(level.m_45933_(null, area));
+        List<Entity> candidates = new ArrayList<>(level.getEntities(null, area));
 
         // Pass 1: Living entities (penetrates enclosed vehicles to neutralize enemy crew!)
         for (Entity e : candidates) {
-            if (!(e instanceof LivingEntity living) || !living.m_6084_()) continue;
+            if (!(e instanceof LivingEntity living) || !living.isAlive()) continue;
             if (isNuclearFriendly(living)) continue;
-            Entity mount = living.m_20202_();
-            if (mount != null && launcherVehicleUuid != null && launcherVehicleUuid.equals(mount.m_20148_())) continue;
+            Entity mount = living.getVehicle();
+            if (mount != null && launcherVehicleUuid != null && launcherVehicleUuid.equals(mount.getUUID())) continue;
             if (mount instanceof VehicleEntity v && isProtectedVehicle(level, v, launcherVehicleUuid)) continue;
 
-            double horizDist = Math.hypot(living.m_20185_() - x, living.m_20189_() - z);
+            double horizDist = Math.hypot(living.getX() - x, living.getZ() - z);
             if (mount != null) {
                 if (horizDist > CREW_PENETRATION_RADIUS) continue;
                 float dmg;
@@ -455,14 +465,14 @@ public final class KuangbiaoNukeManager {
                     dmg = 500.0f;
                 } else {
                     float t = (float) ((horizDist - 60.0) / (CREW_PENETRATION_RADIUS - 60.0));
-                    dmg = Mth.m_14179_(t, 500.0f, 120.0f);
+                    dmg = Mth.lerp(t, 500.0f, 120.0f);
                 }
                 float scaledDmg = dmg * damageScale;
-                EngagementPolicy.scoped(() -> living.m_6469_(radPenetrate, scaledDmg));
-                if (living.m_6084_()) {
-                    int dur = (int) Mth.m_14179_((float) (horizDist / CREW_PENETRATION_RADIUS), 320.0f, 140.0f);
-                    living.m_7292_(new MobEffectInstance(MobEffects.f_19615_, dur, 1)); // Wither II (radiation)
-                    living.m_7292_(new MobEffectInstance(MobEffects.f_19610_, 100, 0)); // Blindness (flash)
+                EngagementPolicy.scoped(() -> living.hurt(radPenetrate, scaledDmg));
+                if (living.isAlive()) {
+                    int dur = (int) Mth.lerp((float) (horizDist / CREW_PENETRATION_RADIUS), 320.0f, 140.0f);
+                    living.addEffect(new MobEffectInstance(MobEffects.WITHER, dur, 1)); // Wither II (radiation)
+                    living.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 100, 0)); // Blindness (flash)
                 }
             } else {
                 if (horizDist > INFANTRY_BLAST_RADIUS) continue;
@@ -471,31 +481,31 @@ public final class KuangbiaoNukeManager {
                     dmg = 600.0f;
                 } else {
                     float t = (float) ((horizDist - 40.0) / (INFANTRY_BLAST_RADIUS - 40.0));
-                    dmg = Mth.m_14179_(t, 600.0f, 120.0f);
+                    dmg = Mth.lerp(t, 600.0f, 120.0f);
                 }
                 float scaledDmg = dmg * damageScale;
-                EngagementPolicy.scoped(() -> living.m_6469_(radPenetrate, scaledDmg));
-                if (living.m_6084_()) {
-                    int dur = (int) Mth.m_14179_((float) (horizDist / INFANTRY_BLAST_RADIUS), 300.0f, 120.0f);
-                    living.m_7292_(new MobEffectInstance(MobEffects.f_19615_, dur, 1));
-                    living.m_7292_(new MobEffectInstance(MobEffects.f_19610_, 100, 0));
-                    living.m_20254_(Math.max(3, (int) (10 * (1.0 - horizDist / INFANTRY_BLAST_RADIUS))));
+                EngagementPolicy.scoped(() -> living.hurt(radPenetrate, scaledDmg));
+                if (living.isAlive()) {
+                    int dur = (int) Mth.lerp((float) (horizDist / INFANTRY_BLAST_RADIUS), 300.0f, 120.0f);
+                    living.addEffect(new MobEffectInstance(MobEffects.WITHER, dur, 1));
+                    living.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 100, 0));
+                    living.setSecondsOnFire(Math.max(3, (int) (10 * (1.0 - horizDist / INFANTRY_BLAST_RADIUS))));
                 }
             }
         }
 
         // Pass 2: Moderate vehicle hull damage (leaves heavy tanks crippled/empty rather than vaporized)
         for (Entity e : candidates) {
-            if (!(e instanceof VehicleEntity v) || !v.m_6084_()) continue;
+            if (!(e instanceof VehicleEntity v) || !v.isAlive()) continue;
             if (isProtectedVehicle(level, v, launcherVehicleUuid)) continue;
-            double horizDist = Math.hypot(v.m_20185_() - x, v.m_20189_() - z);
+            double horizDist = Math.hypot(v.getX() - x, v.getZ() - z);
             if (horizDist > VEHICLE_HULL_RADIUS) continue;
             float t = (float) (horizDist / VEHICLE_HULL_RADIUS);
-            float hullDmg = Mth.m_14179_(t, 420.0f, 100.0f) * damageScale;
+            float hullDmg = Mth.lerp(t, 420.0f, 100.0f) * damageScale;
             // SBW ignores damage when attacker == null and lastDriver == null; fall back to any available entity cause
-            Entity hullAttacker = attacker != null ? attacker : level.m_6907_().stream().findFirst().orElse(null);
-            DamageSource hullSource = ModDamageTypes.causeVehicleExplosionDamage(level.m_9598_(), null, hullAttacker);
-            EngagementPolicy.scoped(() -> v.m_6469_(hullSource, hullDmg));
+            Entity hullAttacker = attacker != null ? attacker : level.players().stream().findFirst().orElse(null);
+            DamageSource hullSource = ModDamageTypes.causeVehicleExplosionDamage(level.registryAccess(), null, hullAttacker);
+            EngagementPolicy.scoped(() -> v.hurt(hullSource, hullDmg));
         }
     }
 
@@ -507,8 +517,8 @@ public final class KuangbiaoNukeManager {
         }
         List<Integer> loadedQ5Ids = new ArrayList<>();
         for (Entity e : UnitRegistry.all(level)) {
-            if (e instanceof VehicleEntity v && v.m_6084_() && isQ5Loaded(v)) {
-                loadedQ5Ids.add(v.m_19879_());
+            if (e instanceof VehicleEntity v && v.isAlive() && isQ5Loaded(v)) {
+                loadedQ5Ids.add(v.getId());
             }
         }
         List<NetworkHandler.FlyingBombSyncEntry> bombEntries = new ArrayList<>(ACTIVE_BOMBS.size());

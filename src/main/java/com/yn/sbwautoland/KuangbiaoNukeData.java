@@ -35,7 +35,7 @@ public class KuangbiaoNukeData extends SavedData {
     public final List<Cradle> cradles = new ArrayList<>();
 
     public static KuangbiaoNukeData get(ServerLevel level) {
-        return level.m_8895_().m_164861_(
+        return level.getDataStorage().computeIfAbsent(
                 KuangbiaoNukeData::load,
                 KuangbiaoNukeData::new,
                 DATA_NAME
@@ -44,37 +44,37 @@ public class KuangbiaoNukeData extends SavedData {
 
     public static KuangbiaoNukeData load(CompoundTag tag) {
         KuangbiaoNukeData data = new KuangbiaoNukeData();
-        data.nextId = Math.max(1, tag.m_128451_("nextId"));
-        ListTag list = tag.m_128437_("cradles", 10);
+        data.nextId = Math.max(1, tag.getInt("nextId"));
+        ListTag list = tag.getList("cradles", 10);
         for (int i = 0; i < list.size(); i++) {
-            CompoundTag c = list.m_128728_(i);
+            CompoundTag c = list.getCompound(i);
             data.cradles.add(new Cradle(
-                    c.m_128451_("id"),
-                    c.m_128459_("x"),
-                    c.m_128459_("y"),
-                    c.m_128459_("z"),
-                    c.m_128457_("yaw"),
-                    c.m_128471_("loaded")
+                    c.getInt("id"),
+                    c.getDouble("x"),
+                    c.getDouble("y"),
+                    c.getDouble("z"),
+                    c.getFloat("yaw"),
+                    c.getBoolean("loaded")
             ));
         }
         return data;
     }
 
     @Override
-    public CompoundTag m_7176_(CompoundTag tag) {
-        tag.m_128405_("nextId", nextId);
+    public CompoundTag save(CompoundTag tag) {
+        tag.putInt("nextId", nextId);
         ListTag list = new ListTag();
         for (Cradle c : cradles) {
             CompoundTag ct = new CompoundTag();
-            ct.m_128405_("id", c.id);
-            ct.m_128347_("x", c.x);
-            ct.m_128347_("y", c.y);
-            ct.m_128347_("z", c.z);
-            ct.m_128350_("yaw", c.yaw);
-            ct.m_128379_("loaded", c.loaded);
+            ct.putInt("id", c.id);
+            ct.putDouble("x", c.x);
+            ct.putDouble("y", c.y);
+            ct.putDouble("z", c.z);
+            ct.putFloat("yaw", c.yaw);
+            ct.putBoolean("loaded", c.loaded);
             list.add(ct);
         }
-        tag.m_128365_("cradles", list);
+        tag.put("cradles", list);
         return tag;
     }
 }

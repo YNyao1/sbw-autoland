@@ -13,6 +13,6 @@ public abstract class MissionShellMixin {
             at=@At("HEAD"), cancellable=true, require=4)
     private void sbw$protectTerrain(CallbackInfo ci){
         CannonShellEntity shell=(CannonShellEntity)(Object)this;
-        if(EngagementPolicy.guarded(shell)||EngagementPolicy.guarded(shell.m_19749_()))ci.cancel();
+        if(EngagementPolicy.guarded(shell)||EngagementPolicy.guarded(shell.getOwner()))ci.cancel();
     }
 }

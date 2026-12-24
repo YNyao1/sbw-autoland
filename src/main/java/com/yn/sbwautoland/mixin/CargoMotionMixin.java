@@ -30,17 +30,17 @@ public abstract class CargoMotionMixin {
         if (com.yn.sbwautoland.EngagementPolicy.controlled(vehicle) || AirdropManager.isCargoTethered(vehicle)) ci.cancel();
     }
 
-    // SBW performs four typed entity searches which bypass Level.m_6249_.
+    // SBW performs four typed entity searches which bypass Level.getEntities.
     // Filter the actual searches before stacking, support or crush can apply
     // forces, including when the candidate is a passenger of the cargo.
     @Redirect(method = {"preventStacking(Lcom/atsuishio/superbwarfare/entity/vehicle/base/VehicleEntity;)V",
             "supportEntities(Lcom/atsuishio/superbwarfare/entity/vehicle/base/VehicleEntity;)V",
             "crushEntities(Lcom/atsuishio/superbwarfare/entity/vehicle/base/VehicleEntity;)V"},
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;m_142425_(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;"),
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntities(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;", remap = true),
             require = 4)
     private static <T extends Entity> List<T> sbwautoland$excludeCargoFromMotionSearch(Level level,
             EntityTypeTest<Entity, T> type, AABB box, Predicate<? super T> predicate, VehicleEntity vehicle) {
-        return level.m_142425_(type, box, candidate -> !AirdropManager.ignoresCargoCollision(vehicle, candidate)
+        return level.getEntities(type, box, candidate -> !AirdropManager.ignoresCargoCollision(vehicle, candidate)
                 && predicate.test(candidate));
     }
 

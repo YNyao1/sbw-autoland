@@ -73,31 +73,31 @@ public class AirportSurveyorItem extends Item {
     }
 
     static boolean hasEditPermission(ServerPlayer sp) {
-        return !SbwAutoLandConfig.requireOpToEditAirports() || sp.m_20310_(2);
+        return !SbwAutoLandConfig.requireOpToEditAirports() || sp.hasPermissions(2);
     }
 
     private static Session session(Player player) {
-        return SESSIONS.computeIfAbsent(player.m_20148_(), id -> new Session("机场-" + (++counter)));
+        return SESSIONS.computeIfAbsent(player.getUUID(), id -> new Session("机场-" + (++counter)));
     }
 
     @Override
-    public void m_6883_(ItemStack stack, Level level, net.minecraft.world.entity.Entity entity, int slotId, boolean isSelected) {
-        if (level.f_46443_ || !(entity instanceof ServerPlayer sp)) return;
-        boolean holding = isSelected || sp.m_21206_() == stack;
-        if (holding && (level.m_46467_() + sp.m_19879_()) % 40 == 0) {
+    public void inventoryTick(ItemStack stack, Level level, net.minecraft.world.entity.Entity entity, int slotId, boolean isSelected) {
+        if (level.isClientSide || !(entity instanceof ServerPlayer sp)) return;
+        boolean holding = isSelected || sp.getOffhandItem() == stack;
+        if (holding && (level.getGameTime() + sp.getId()) % 40 == 0) {
             syncToClient(sp);
         }
     }
 
     static void syncToClient(ServerPlayer sp) {
-        Session s = SESSIONS.get(sp.m_20148_());
+        Session s = SESSIONS.get(sp.getUUID());
         List<NetworkHandler.SurveyorRunway> rws = new ArrayList<>();
         List<NetworkHandler.SurveyorTaxi> taxis = new ArrayList<>();
         List<NetworkHandler.SurveyorStand> stands = new ArrayList<>();
 
         // 1. Include already-saved airports in softer translucent colors (within 1500m)
         for (AirportConfig.Airport ap : AirportConfig.getAirports()) {
-            if (Math.hypot(ap.touchdownX - sp.m_20185_(), ap.touchdownZ - sp.m_20189_()) > 1500.0) continue;
+            if (Math.hypot(ap.touchdownX - sp.getX(), ap.touchdownZ - sp.getZ()) > 1500.0) continue;
             for (AirportConfig.Airport.Runway r : ap.runways()) {
                 if (rws.size() >= 120) break;
                 double ex = r.touchdownX + r.fwdX() * r.runwayLength;
@@ -140,13 +140,13 @@ public class AirportSurveyorItem extends Item {
                 for (int i = 0; i < s.airport.customTaxiwaySegments.length && taxis.size() < 512; i++) {
                     double[] seg = s.airport.customTaxiwaySegments[i];
                     if (seg == null || seg.length < 4) continue;
-                    double ty = i < s.taxiSegYs.size() ? s.taxiSegYs.get(i) : sp.m_20186_();
+                    double ty = i < s.taxiSegYs.size() ? s.taxiSegYs.get(i) : sp.getY();
                     taxis.add(new NetworkHandler.SurveyorTaxi(seg[0], ty, seg[1], seg[2], seg[3], false));
                 }
             }
             for (int i = 0; i < s.airport.hangars.size() && stands.size() < 256; i++) {
                 AirportConfig.Airport.Hangar h = s.airport.hangars.get(i);
-                double sy = i < s.standYs.size() ? s.standYs.get(i) : sp.m_20186_();
+                double sy = i < s.standYs.size() ? s.standYs.get(i) : sp.getY();
                 stands.add(new NetworkHandler.SurveyorStand(h.parkX, sy, h.parkZ, h.exitYaw, "heavy".equals(h.size), false));
             }
         }
@@ -155,45 +155,45 @@ public class AirportSurveyorItem extends Item {
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> m_7203_(Level level, Player player, InteractionHand hand) {
-        ItemStack stack = player.m_21120_(hand);
-        if (level.f_46443_) return InteractionResultHolder.m_19090_(stack);
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (level.isClientSide) return InteractionResultHolder.success(stack);
         if (!(player instanceof ServerPlayer sp) || !(level instanceof ServerLevel sl)) {
-            return InteractionResultHolder.m_19090_(stack);
+            return InteractionResultHolder.success(stack);
         }
         if (!hasEditPermission(sp)) {
             msg(sp, "§c[机场测绘棒] 需要 OP 权限（等级 2）才能编辑并保存服务器机场配置。");
-            return InteractionResultHolder.m_19090_(stack);
+            return InteractionResultHolder.success(stack);
         }
         Session s = session(sp);
 
-        if (sp.m_6144_()) {
+        if (sp.isShiftKeyDown()) {
             s.mode = (s.mode + 1) % MODE_NAMES.length;
             s.runwayStart = null;
             s.lastTaxiNode = null;
             msg(sp, "§6[机场测绘棒] 模式 -> §e" + MODE_NAMES[s.mode] + " §7(" + s.name + ")");
             syncToClient(sp);
-            return InteractionResultHolder.m_19090_(stack);
+            return InteractionResultHolder.success(stack);
         }
 
         if (s.mode == 4) {
             validateAndSave(sp, s);
             syncToClient(sp);
-            return InteractionResultHolder.m_19090_(stack);
+            return InteractionResultHolder.success(stack);
         }
 
-        Vec3 eye = sp.m_146892_();
-        Vec3 end = eye.m_82549_(sp.m_20154_().m_82490_(80.0));
-        BlockHitResult hit = level.m_45547_(new ClipContext(eye, end, ClipContext.Block.OUTLINE,
+        Vec3 eye = sp.getEyePosition();
+        Vec3 end = eye.add(sp.getLookAngle().scale(80.0));
+        BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE,
                 ClipContext.Fluid.NONE, sp));
-        if (hit.m_6662_() == HitResult.Type.MISS) {
+        if (hit.getType() == HitResult.Type.MISS) {
             msg(sp, "§c[机场测绘棒] 80m 内未对准地面方块。");
-            return InteractionResultHolder.m_19090_(stack);
+            return InteractionResultHolder.success(stack);
         }
-        Vec3 p = hit.m_82450_();
-        double x = Math.floor(p.f_82479_) + 0.5;
-        double y = p.f_82480_;
-        double z = Math.floor(p.f_82481_) + 0.5;
+        Vec3 p = hit.getLocation();
+        double x = Math.floor(p.x) + 0.5;
+        double y = p.y;
+        double z = Math.floor(p.z) + 0.5;
         switch (s.mode) {
             case 0 -> clickRunway(sp, sl, s, x, y, z);
             case 1 -> clickTaxiway(sp, sl, s, x, y, z);
@@ -202,7 +202,7 @@ public class AirportSurveyorItem extends Item {
             default -> s.mode = 0;
         }
         syncToClient(sp);
-        return InteractionResultHolder.m_19090_(stack);
+        return InteractionResultHolder.success(stack);
     }
 
     private static void clickRunway(ServerPlayer sp, ServerLevel level, Session s, double x, double y, double z) {
@@ -366,7 +366,7 @@ public class AirportSurveyorItem extends Item {
         h.id = String.format(heavy ? "H-%02d" : "S-%02d", s.airport.hangars.size() + 1);
         h.parkX = x; h.parkZ = z;
         h.entryX = x; h.entryZ = z;
-        h.exitYaw = sp.m_146908_();
+        h.exitYaw = sp.getYRot();
         h.size = heavy ? "heavy" : "standard";
         if (!s.airport.runways.isEmpty()) h.preferredRunway = s.airport.runways.get(0).id;
         s.airport.hangars.add(h);
@@ -408,24 +408,24 @@ public class AirportSurveyorItem extends Item {
         msg(sp, String.format("§a[测绘] 已保存机场「%s」：跑道 %d 条、滑行道 %d 段、停机位 %d 个，可达跑道 %d/%d。",
                 ap.name, ap.runways.size(), ap.customTaxiwaySegments == null ? 0 : ap.customTaxiwaySegments.length,
                 ap.hangars.size(), reachable, ap.runways.size()));
-        SESSIONS.remove(sp.m_20148_());
+        SESSIONS.remove(sp.getUUID());
     }
 
     /** Sneak + left click in mid-air (client-side): send undo packet so flying players can undo too. */
     public static void onLeftClickEmpty(PlayerInteractEvent.LeftClickEmpty event) {
         Player player = event.getEntity();
-        if (!(player.m_21205_().m_41720_() instanceof AirportSurveyorItem)) return;
-        if (!player.m_6144_()) return;
+        if (!(player.getMainHandItem().getItem() instanceof AirportSurveyorItem)) return;
+        if (!player.isShiftKeyDown()) return;
         NetworkHandler.sendSurveyorAction(0);
     }
 
     /** Sneak + left click on block: undo the last marker in the current session. */
     public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
         Player player = event.getEntity();
-        if (!(player.m_21205_().m_41720_() instanceof AirportSurveyorItem)) return;
-        if (!player.m_6144_()) return;
+        if (!(player.getMainHandItem().getItem() instanceof AirportSurveyorItem)) return;
+        if (!player.isShiftKeyDown()) return;
         event.setCanceled(true);
-        if (event.getLevel().f_46443_) return;
+        if (event.getLevel().isClientSide) return;
         if (player instanceof ServerPlayer sp) {
             undoLast(sp);
         }
@@ -437,14 +437,14 @@ public class AirportSurveyorItem extends Item {
             msg(sp, "§c[机场测绘棒] 需要 OP 权限（等级 2）才能编辑机场。");
             return;
         }
-        Session s = SESSIONS.get(sp.m_20148_());
+        Session s = SESSIONS.get(sp.getUUID());
         if (s == null) {
-            sp.m_5661_(Component.m_237113_("§7[测绘] 当前没有可撤销的标定步骤。"), true);
+            sp.displayClientMessage(Component.literal("§7[测绘] 当前没有可撤销的标定步骤。"), true);
             return;
         }
         if (s.runwayStart != null) {
             s.runwayStart = null;
-            sp.m_5661_(Component.m_237113_("§e[测绘] 已取消未完成的跑道起点。"), true);
+            sp.displayClientMessage(Component.literal("§e[测绘] 已取消未完成的跑道起点。"), true);
             syncToClient(sp);
             return;
         }
@@ -452,10 +452,10 @@ public class AirportSurveyorItem extends Item {
             if (s.lastTaxiNode != null) {
                 s.lastTaxiNode = null;
                 if (!s.taxiNodes.isEmpty()) s.taxiNodes.remove(s.taxiNodes.size() - 1);
-                sp.m_5661_(Component.m_237113_("§e[测绘] 已取消滑行道起点节点。"), true);
+                sp.displayClientMessage(Component.literal("§e[测绘] 已取消滑行道起点节点。"), true);
                 syncToClient(sp);
             } else {
-                sp.m_5661_(Component.m_237113_("§7[测绘] 当前没有可撤销的标定步骤。"), true);
+                sp.displayClientMessage(Component.literal("§7[测绘] 当前没有可撤销的标定步骤。"), true);
             }
             return;
         }
@@ -481,13 +481,13 @@ public class AirportSurveyorItem extends Item {
             }
             default -> { }
         }
-        sp.m_5661_(Component.m_237113_("§e[测绘] 已撤销上一步（" + last[0] + "），剩余 " + s.undo.size() + " 步。"), true);
+        sp.displayClientMessage(Component.literal("§e[测绘] 已撤销上一步（" + last[0] + "），剩余 " + s.undo.size() + " 步。"), true);
         syncToClient(sp);
     }
 
     static void clearSession(ServerPlayer sp) {
         if (sp == null) return;
-        SESSIONS.remove(sp.m_20148_());
+        SESSIONS.remove(sp.getUUID());
         msg(sp, "§e[测绘] 已清空当前未保存的测绘草稿。");
         syncToClient(sp);
     }
@@ -495,7 +495,7 @@ public class AirportSurveyorItem extends Item {
     private static void drawMarker(ServerLevel level, double x, double y, double z, int rgb) {
         DustParticleOptions dust = new DustParticleOptions(new Vector3f(
                 ((rgb >> 16) & 0xff) / 255f, ((rgb >> 8) & 0xff) / 255f, (rgb & 0xff) / 255f), 1.4f);
-        level.m_8767_(dust, x, y + 1.0, z, 12, 0.4, 0.6, 0.4, 0.0);
+        level.sendParticles(dust, x, y + 1.0, z, 12, 0.4, 0.6, 0.4, 0.0);
     }
 
     private static void drawLine(ServerLevel level, double x1, double y1, double z1,
@@ -505,19 +505,19 @@ public class AirportSurveyorItem extends Item {
         int steps = (int) Math.min(64, Math.max(4, Math.hypot(x2 - x1, z2 - z1) / 2.0));
         for (int i = 0; i <= steps; i++) {
             double t = (double) i / steps;
-            level.m_8767_(dust, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, z1 + (z2 - z1) * t, 1, 0, 0, 0, 0);
+            level.sendParticles(dust, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, z1 + (z2 - z1) * t, 1, 0, 0, 0, 0);
         }
     }
 
     private static void msg(ServerPlayer sp, String text) {
-        sp.m_5661_(Component.m_237113_(text), false);
+        sp.displayClientMessage(Component.literal(text), false);
     }
 
     @Override
-    public void m_7373_(ItemStack stack, Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.m_237113_("潜行 + 右键：切换测绘模式（跑道 / 滑行道 / 停机位 / 校验保存）"));
-        tooltip.add(Component.m_237113_("右键地面：记录当前模式的标定点（滑行道自动吸附跑道中线）"));
-        tooltip.add(Component.m_237113_("潜行 + 左键（空中/地面均可）：撤销上一步标定"));
-        tooltip.add(Component.m_237113_("指令：/autoland survey clear 清空草稿 · /autoland delete <编号> 删机场"));
+    public void appendHoverText(ItemStack stack, Level level, List<Component> tooltip, TooltipFlag flag) {
+        tooltip.add(Component.literal("潜行 + 右键：切换测绘模式（跑道 / 滑行道 / 停机位 / 校验保存）"));
+        tooltip.add(Component.literal("右键地面：记录当前模式的标定点（滑行道自动吸附跑道中线）"));
+        tooltip.add(Component.literal("潜行 + 左键（空中/地面均可）：撤销上一步标定"));
+        tooltip.add(Component.literal("指令：/autoland survey clear 清空草稿 · /autoland delete <编号> 删机场"));
     }
 }

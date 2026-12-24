@@ -31,53 +31,53 @@ public class KuangbiaoDetonatorItem extends Item {
     }
 
     @Override
-    public InteractionResult m_6225_(UseOnContext ctx) {
-        Level level = ctx.m_43725_();
-        if (level.f_46443_ || !(level instanceof ServerLevel serverLevel)) {
+    public InteractionResult useOn(UseOnContext ctx) {
+        Level level = ctx.getLevel();
+        if (level.isClientSide || !(level instanceof ServerLevel serverLevel)) {
             return InteractionResult.SUCCESS;
         }
-        if (!(ctx.m_43723_() instanceof ServerPlayer player)) {
+        if (!(ctx.getPlayer() instanceof ServerPlayer player)) {
             return InteractionResult.PASS;
         }
-        BlockPos pos = ctx.m_8083_();
-        boolean visualOnly = player.m_6144_();
-        double x = pos.m_123341_() + 0.5;
-        double y = pos.m_123342_() + 1.0;
-        double z = pos.m_123343_() + 0.5;
+        BlockPos pos = ctx.getClickedPos();
+        boolean visualOnly = player.isShiftKeyDown();
+        double x = pos.getX() + 0.5;
+        double y = pos.getY() + 1.0;
+        double z = pos.getZ() + 0.5;
         KuangbiaoNukeManager.triggerTestDetonation(serverLevel, x, y, z, visualOnly, player);
-        player.m_5661_(Component.m_237113_(visualOnly
+        player.displayClientMessage(Component.literal(visualOnly
                 ? "§b[狂飙一号] 纯视觉蘑菇云预览（无伤害）"
                 : "§6§l[狂飙一号] 实战核爆触发！（穿透载具直杀乘员，无地形破坏）"), true);
         return InteractionResult.CONSUME;
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> m_7203_(Level level, Player player, InteractionHand hand) {
-        ItemStack stack = player.m_21120_(hand);
-        if (!level.f_46443_ && level instanceof ServerLevel serverLevel && player instanceof ServerPlayer sp) {
-            Vec3 eye = sp.m_146892_();
-            Vec3 end = eye.m_82549_(sp.m_20154_().m_82490_(220.0));
-            BlockHitResult hit = serverLevel.m_45547_(new ClipContext(
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (!level.isClientSide && level instanceof ServerLevel serverLevel && player instanceof ServerPlayer sp) {
+            Vec3 eye = sp.getEyePosition();
+            Vec3 end = eye.add(sp.getLookAngle().scale(220.0));
+            BlockHitResult hit = serverLevel.clip(new ClipContext(
                     eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, sp));
-            if (hit.m_6662_() == HitResult.Type.MISS) {
-                sp.m_5661_(Component.m_237113_("§e[核爆测试器] 220 格内未对准地面，请瞄准地面后右键！"), true);
-                return InteractionResultHolder.m_19098_(stack);
+            if (hit.getType() == HitResult.Type.MISS) {
+                sp.displayClientMessage(Component.literal("§e[核爆测试器] 220 格内未对准地面，请瞄准地面后右键！"), true);
+                return InteractionResultHolder.pass(stack);
             }
-            Vec3 target = hit.m_82450_();
-            boolean visualOnly = sp.m_6144_();
-            KuangbiaoNukeManager.triggerTestDetonation(serverLevel, target.f_82479_, target.f_82480_, target.f_82481_, visualOnly, sp);
-            sp.m_5661_(Component.m_237113_(visualOnly
-                    ? String.format("§b[狂飙一号] 远程纯视觉预览（距离 %.0fm）", eye.m_82554_(target))
-                    : String.format("§6§l[狂飙一号] 远程实战核爆触发！（距离 %.0fm，穿透载具杀伤乘员）", eye.m_82554_(target))), true);
-            return InteractionResultHolder.m_19090_(stack);
+            Vec3 target = hit.getLocation();
+            boolean visualOnly = sp.isShiftKeyDown();
+            KuangbiaoNukeManager.triggerTestDetonation(serverLevel, target.x, target.y, target.z, visualOnly, sp);
+            sp.displayClientMessage(Component.literal(visualOnly
+                    ? String.format("§b[狂飙一号] 远程纯视觉预览（距离 %.0fm）", eye.distanceTo(target))
+                    : String.format("§6§l[狂飙一号] 远程实战核爆触发！（距离 %.0fm，穿透载具杀伤乘员）", eye.distanceTo(target))), true);
+            return InteractionResultHolder.success(stack);
         }
-        return InteractionResultHolder.m_19090_(stack);
+        return InteractionResultHolder.success(stack);
     }
 
     @Override
-    public void m_7373_(ItemStack stack, Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.m_237113_("§6「狂飙一号」地面起爆测试器"));
-        tooltip.add(Component.m_237113_("§7• 右键地面 / 远程瞄准：实战核爆（穿透封闭载具直杀乘员）"));
-        tooltip.add(Component.m_237113_("§7• Shift + 右键：仅纯视觉蘑菇云预览（无伤害）"));
+    public void appendHoverText(ItemStack stack, Level level, List<Component> tooltip, TooltipFlag flag) {
+        tooltip.add(Component.literal("§6「狂飙一号」地面起爆测试器"));
+        tooltip.add(Component.literal("§7• 右键地面 / 远程瞄准：实战核爆（穿透封闭载具直杀乘员）"));
+        tooltip.add(Component.literal("§7• Shift + 右键：仅纯视觉蘑菇云预览（无伤害）"));
     }
 }

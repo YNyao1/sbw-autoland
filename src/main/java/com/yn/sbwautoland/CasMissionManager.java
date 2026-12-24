@@ -70,15 +70,15 @@ public class CasMissionManager {
     }
 
     public static boolean isReady(VehicleEntity v) {
-        Vec3 velocity = v.m_20184_();
-        return !UnitRegistry.busy(v) && !v.isWreck() && v.m_6084_() && v.m_20197_().isEmpty() && Math.hypot(velocity.f_82479_, velocity.f_82481_) < 0.15
-                && Math.abs(velocity.f_82480_) < 0.16 && !AutoLandController.hasActiveTask(v.m_19879_())
-                && !ACTIVE_PILOTS.containsKey(v.m_19879_())
+        Vec3 velocity = v.getDeltaMovement();
+        return !UnitRegistry.busy(v) && !v.isWreck() && v.isAlive() && v.getPassengers().isEmpty() && Math.hypot(velocity.x, velocity.z) < 0.15
+                && Math.abs(velocity.y) < 0.16 && !AutoLandController.hasActiveTask(v.getId())
+                && !ACTIVE_PILOTS.containsKey(v.getId())
                 && v.getEngineInfo() instanceof EngineInfo.Aircraft && AircraftCatalog.identify(v) != null;
     }
 
     public static List<VehicleEntity> airportVehicles(ServerLevel level, AirportConfig.Airport ap) {
-        return level.m_45976_(VehicleEntity.class, ap.bounds());
+        return level.getEntitiesOfClass(VehicleEntity.class, ap.bounds());
     }
 
     public static AirportConfig.Airport.Hangar parkedHangar(AirportConfig.Airport ap, VehicleEntity v) {
@@ -88,7 +88,7 @@ public class CasMissionManager {
     }
 
     private static double distance(VehicleEntity v, AirportConfig.Airport.Hangar h) {
-        return Math.hypot(v.m_20185_() - h.parkX, v.m_20189_() - h.parkZ);
+        return Math.hypot(v.getX() - h.parkX, v.getZ() - h.parkZ);
     }
 
     public static void requestStrike(ServerPlayer commander, double x, double y, double z,
@@ -106,7 +106,7 @@ public class CasMissionManager {
 
     private static void queueStrike(ServerPlayer commander, double x, double y, double z,
                                     boolean autoY, int mode, int airport, int hangar, int formationType) {
-        if (commander == null || !(commander.m_9236_() instanceof ServerLevel level)) return;
+        if (commander == null || !(commander.level() instanceof ServerLevel level)) return;
         if (ACTIVE_PILOTS.size() + AirdropSortieManager.activeCount() >= SbwAutoLandConfig.maxActiveSorties()) {
             message(commander, "§c[CAS] 已达到最大同时出击数上限 (" + SbwAutoLandConfig.maxActiveSorties() + ")。");
             return;
@@ -115,7 +115,7 @@ public class CasMissionManager {
             message(commander,"§c请在联合调度台点选强-5 并完成双确认。");
             return;
         }
-        if (Math.hypot(x-commander.m_20185_(),z-commander.m_20189_())>65536 || !validTarget(x,y,z) || airport<0 || airport>=AirportConfig.getAirports().size()) {
+        if (Math.hypot(x-commander.getX(),z-commander.getZ())>65536 || !validTarget(x,y,z) || airport<0 || airport>=AirportConfig.getAirports().size()) {
             message(commander, "§c[CAS] 目标坐标无效。");
             return;
         }
@@ -127,8 +127,8 @@ public class CasMissionManager {
         // Allow the forced airport chunks to load their entities before selecting aircraft.
         UUID chunks = ChunkForceLoadManager.airport(level,ap,ChunkForceLoadManager.key(x,z));
         if(chunks==null){message(commander,"§c区块预算不足");return;}
-        PENDING.add(new PendingStrike(commander.m_20148_(), level, new Vec3(x, y, z), autoY,
-                mode, airport, hangar, formationType, level.m_46467_() + 20, chunks));
+        PENDING.add(new PendingStrike(commander.getUUID(), level, new Vec3(x, y, z), autoY,
+                mode, airport, hangar, formationType, level.getGameTime() + 20, chunks));
         message(commander, "§7[CAS] 正在唤醒机场并查找待命飞机...");
     }
 
@@ -138,11 +138,11 @@ public class CasMissionManager {
     }
 
     private static Vec3 resolveTarget(ServerLevel level, Vec3 pos, boolean autoY) {
-        int x = (int) Math.floor(pos.f_82479_);
-        int z = (int) Math.floor(pos.f_82481_);
+        int x = (int) Math.floor(pos.x);
+        int z = (int) Math.floor(pos.z);
         if(autoY && !ChunkForceLoadManager.loaded(level,x,z))return null;
-        double y = autoY ? level.m_6924_(Heightmap.Types.MOTION_BLOCKING, x, z) - 0.25 : pos.f_82480_;
-        return new Vec3(pos.f_82479_, y, pos.f_82481_);
+        double y = autoY ? level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 0.25 : pos.y;
+        return new Vec3(pos.x, y, pos.z);
     }
 
     private static void dispatch(PendingStrike request, ServerPlayer commander) {
@@ -152,7 +152,7 @@ public class CasMissionManager {
         List<VehicleEntity> all = airportVehicles(level, ap);
         List<VehicleEntity> idle = all.stream().filter(CasMissionManager::isReady)
                 .sorted(Comparator.<VehicleEntity>comparingInt(v -> parkingPreference(ap, v, parkedHangar(ap, v)))
-                        .thenComparingInt(VehicleEntity::m_19879_)).toList();
+                        .thenComparingInt(VehicleEntity::getId)).toList();
         List<VehicleEntity> chosen = new ArrayList<>();
         if (request.formationType() == FORMATION_ORBIT) {
             idle.stream().filter(v -> isOrbitType(v, false)).findFirst().ifPresent(chosen::add);
@@ -257,50 +257,50 @@ public class CasMissionManager {
         try {
             reserved=UnitRegistry.reserveFlight(v,ap,home);
             if(!reserved)return false;
-            airportChunks = ChunkForceLoadManager.around(level,"home/"+v.m_20148_(),
+            airportChunks = ChunkForceLoadManager.around(level,"home/"+v.getUUID(),
                 home==null?ap.touchdownX:home.parkX,home==null?ap.touchdownZ:home.parkZ,0);
             targetChunks = acquireTarget(level, target);
             if(airportChunks==null || targetChunks==null)throw new IllegalStateException("区块预算不足");
             if(mode==AircraftCatalog.Q5_NUKE && !KuangbiaoNukeManager.ensureLoadedForSortie(level,v,commander))
                 throw new IllegalStateException("强-5 无可用挂弹");
-            pilot = MissionPilotFakePlayer.createFake(pilotName, level.m_7654_(),
-                    new Vec3(v.m_20185_(), v.m_20186_() + 1, v.m_20189_()), v.m_146908_(), 0,
-                    level.m_46472_(), GameType.CREATIVE, false);
-            if (pilot == null || !pilot.m_7998_(v, true)) throw new IllegalStateException("驾驶舱登机失败");
-            ACTIVE_PILOTS.put(v.m_19879_(), new PilotSession(pilot, commander.m_20148_(), level, airportChunks, targetChunks));
-            AutoLandController.startCasStrike(v, commander.m_20148_(), ap, home, target, aircraft,
+            pilot = MissionPilotFakePlayer.createFake(pilotName, level.getServer(),
+                    new Vec3(v.getX(), v.getY() + 1, v.getZ()), v.getYRot(), 0,
+                    level.dimension(), GameType.CREATIVE, false);
+            if (pilot == null || !pilot.startRiding(v, true)) throw new IllegalStateException("驾驶舱登机失败");
+            ACTIVE_PILOTS.put(v.getId(), new PilotSession(pilot, commander.getUUID(), level, airportChunks, targetChunks));
+            AutoLandController.startCasStrike(v, commander.getUUID(), ap, home, target, aircraft,
                     loadout, formation, slot, delay);
             if(mode==AircraftCatalog.Q5_NUKE)C2Server.grant(commander,v,target);
             message(commander, String.format("§a[CAS] %s %s | %s | %s → (%.0f, %.0f, %.0f) | 出库延时 %d ticks",
                     aircraft.country(), aircraft.name(), home == null ? "跑道停机位" : home.id, loadout.label(),
-                    target.f_82479_, target.f_82480_, target.f_82481_, delay));
+                    target.x, target.y, target.z, delay));
             committed=true;
             return true;
         } catch (Throwable t) {
             LOGGER.error("[CAS] Pilot launch failed", t);
-            if (ACTIVE_PILOTS.containsKey(v.m_19879_())) {
+            if (ACTIVE_PILOTS.containsKey(v.getId())) {
                 AutoLandController.stop(v, null, true);
-                cleanupPilot(v.m_19879_(), "CAS launch failed");
+                cleanupPilot(v.getId(), "CAS launch failed");
             } else {
-                if (pilot != null) pilot.kill(Component.m_237113_("CAS launch failed"));
+                if (pilot != null) pilot.kill(Component.literal("CAS launch failed"));
             }
             message(commander, "§c[CAS] " + aircraft.name() + " 出击失败：" + t.getMessage());
             return false;
         } finally {
             if(reserved && !committed){
-                UnitRegistry.release(level,v.m_20148_());
+                UnitRegistry.release(level,v.getUUID());
                 release(level,airportChunks);release(level,targetChunks);
             }
         }
     }
 
     public static int retarget(ServerPlayer requester, double x, double z) {
-        if (requester == null || !(requester.m_9236_() instanceof ServerLevel level) || Math.hypot(x-requester.m_20185_(),z-requester.m_20189_())>65536 || !validTarget(x, 0, z)) return 0;
-        UUID group=AutoLandController.uniqueOrbit(level,requester.m_20148_());
+        if (requester == null || !(requester.level() instanceof ServerLevel level) || Math.hypot(x-requester.getX(),z-requester.getZ())>65536 || !validTarget(x, 0, z)) return 0;
+        UUID group=AutoLandController.uniqueOrbit(level,requester.getUUID());
         if(group==null){message(requester,"§e请在联合调度台选择唯一编队");return 0;}
         Vec3 target = resolveTarget(level, new Vec3(x, 0, z), true);
         if(target==null){message(requester,"目标未加载，请通过调度台转火");return 0;}
-        int count = AutoLandController.route(level, requester.m_20148_(),group,Set.of(),target,false);
+        int count = AutoLandController.route(level, requester.getUUID(),group,Set.of(),target,false);
         message(requester, count == 0 ? "§e[编队战报] 当前无可转火的第4类任务。"
                 : String.format("§b[编队战报] 收到新目标 (%.0f, %.0f)！AC-130H + MQ-9 编队正在转移阵位并重新锁定火力！", x, z));
         return count;
@@ -317,44 +317,44 @@ public class CasMissionManager {
     }
 
     public static int recall(ServerPlayer requester) {
-        if (requester == null || !(requester.m_9236_() instanceof ServerLevel level)) return 0;
-        UUID group=AutoLandController.uniqueOrbit(level,requester.m_20148_());
+        if (requester == null || !(requester.level() instanceof ServerLevel level)) return 0;
+        UUID group=AutoLandController.uniqueOrbit(level,requester.getUUID());
         if(group==null){message(requester,"§e请在联合调度台选择唯一编队");return 0;}
-        int count=AutoLandController.route(level,requester.m_20148_(),group,Set.of(),null,false);
+        int count=AutoLandController.route(level,requester.getUUID(),group,Set.of(),null,false);
         message(requester, count == 0 ? "§e[编队战报] 当前无可召回的第4类任务。"
                 : "§b[编队战报] " + count + " 架盘旋飞机释放热诱弹，错峰返航入库！");
         return count;
     }
 
     static boolean validPilot(VehicleEntity plane){
-        var s=ACTIVE_PILOTS.get(plane.m_19879_());
-        return s!=null && s.fakePlayer.m_6084_() && !s.fakePlayer.m_213877_() && plane.getNthEntity(0)==s.fakePlayer;
+        var s=ACTIVE_PILOTS.get(plane.getId());
+        return s!=null && s.fakePlayer.isAlive() && !s.fakePlayer.isRemoved() && plane.getNthEntity(0)==s.fakePlayer;
     }
     public static ServerPlayer getCommander(int vehicleId) {
         PilotSession s = ACTIVE_PILOTS.get(vehicleId);
-        return s == null ? null : s.level.m_7654_().m_6846_().m_11259_(s.commanderUuid);
+        return s == null ? null : s.level.getServer().getPlayerList().getPlayer(s.commanderUuid);
     }
 
     static boolean recover(VehicleEntity v,UUID owner,AirportConfig.Airport ap,AirportConfig.Airport.Hangar h){
-        ServerLevel l=(ServerLevel)v.m_9236_();
+        ServerLevel l=(ServerLevel)v.level();
         if(v.getNthEntity(0)!=null)return false;
         UUID home=null,current=null;
         boolean transferred=false;
         MissionPilotFakePlayer pilot=null;
         try{
             home=ChunkForceLoadManager.around(l,"rtb-home",h==null?ap.touchdownX:h.parkX,h==null?ap.touchdownZ:h.parkZ,0);
-            current=ChunkForceLoadManager.around(l,"rtb",v.m_20185_(),v.m_20189_(),0);
+            current=ChunkForceLoadManager.around(l,"rtb",v.getX(),v.getZ(),0);
             if(home==null || current==null)return false;
-            pilot=MissionPilotFakePlayer.createFake("RTB_"+PILOT_SEQ.getAndIncrement(),l.m_7654_(),
-                    v.m_20182_(),v.m_146908_(),0,l.m_46472_(),GameType.CREATIVE,false);
-            if(pilot==null || !pilot.m_7998_(v,true) || !AutoLandController.recover(v,owner,ap,h))
+            pilot=MissionPilotFakePlayer.createFake("RTB_"+PILOT_SEQ.getAndIncrement(),l.getServer(),
+                    v.position(),v.getYRot(),0,l.dimension(),GameType.CREATIVE,false);
+            if(pilot==null || !pilot.startRiding(v,true) || !AutoLandController.recover(v,owner,ap,h))
                 throw new IllegalStateException("RTB unavailable");
-            ACTIVE_PILOTS.put(v.m_19879_(),new PilotSession(pilot,owner,l,home,current));
+            ACTIVE_PILOTS.put(v.getId(),new PilotSession(pilot,owner,l,home,current));
             transferred=true;
             if(AirdropManager.isC130Public(v))AirdropManager.setC130Hatch(v,false);
             return true;
         }catch(Throwable error){
-            if(pilot!=null)pilot.kill(Component.m_237113_("RTB retry"));
+            if(pilot!=null)pilot.kill(Component.literal("RTB retry"));
 
             LOGGER.warn("RTB recovery deferred",error);
             return false;
@@ -371,8 +371,8 @@ public class CasMissionManager {
         PilotSession session = ACTIVE_PILOTS.remove(vehicleId);
         if (session == null) return;
         try {
-            session.fakePlayer.m_8127_();
-            session.fakePlayer.kill(Component.m_237113_(reason));
+            session.fakePlayer.stopRiding();
+            session.fakePlayer.kill(Component.literal(reason));
         } catch (Throwable t) {
             LOGGER.warn("[CAS] Error disconnecting fake pilot", t);
         } finally {
@@ -383,13 +383,13 @@ public class CasMissionManager {
 
     public static int abortAll(ServerPlayer requester) {
         if(requester==null)return 0;
-        var l=requester.m_284548_();
-        var actor=requester.m_20148_();
+        var l=requester.serverLevel();
+        var actor=requester.getUUID();
         Set<UUID> selected=new java.util.HashSet<>();
         for(var entry:List.copyOf(ACTIVE_PILOTS.entrySet())){
             var session=entry.getValue();
-            if(session.level==l && actor.equals(session.commanderUuid) && l.m_6815_(entry.getKey()) instanceof VehicleEntity plane)
-                selected.add(plane.m_20148_());
+            if(session.level==l && actor.equals(session.commanderUuid) && l.getEntity(entry.getKey()) instanceof VehicleEntity plane)
+                selected.add(plane.getUUID());
         }
         PENDING.removeIf(r->{
             if(!actor.equals(r.commander()) || l!=r.level())return false;
@@ -403,12 +403,12 @@ public class CasMissionManager {
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         for (PendingStrike request : new ArrayList<>(PENDING)) {
-            if (request.level().m_46467_() < request.due()) continue;
-            if(!ChunkForceLoadManager.ready(request.level(),request.chunks()) && request.level().m_46467_()<request.due()+70)continue;
+            if (request.level().getGameTime() < request.due()) continue;
+            if(!ChunkForceLoadManager.ready(request.level(),request.chunks()) && request.level().getGameTime()<request.due()+70)continue;
             PENDING.remove(request);
             try {
-                ServerPlayer commander = request.level().m_7654_().m_6846_().m_11259_(request.commander());
-                if (commander != null && commander.m_9236_() == request.level()) dispatch(request, commander);
+                ServerPlayer commander = request.level().getServer().getPlayerList().getPlayer(request.commander());
+                if (commander != null && commander.level() == request.level()) dispatch(request, commander);
             } finally {
                 release(request.level(), request.chunks());
             }
@@ -416,8 +416,8 @@ public class CasMissionManager {
         for (Integer vid : new ArrayList<>(ACTIVE_PILOTS.keySet())) {
             PilotSession s = ACTIVE_PILOTS.get(vid);
 
-            if (s.level.m_6815_(vid) instanceof VehicleEntity v && v.m_6084_()
-                    && !v.isWreck() && v.getNthEntity(0)==s.fakePlayer && s.fakePlayer.m_6084_() && !s.fakePlayer.m_213877_()
+            if (s.level.getEntity(vid) instanceof VehicleEntity v && v.isAlive()
+                    && !v.isWreck() && v.getNthEntity(0)==s.fakePlayer && s.fakePlayer.isAlive() && !s.fakePlayer.isRemoved()
                     && AutoLandController.task(v)!=null) {
                 ChunkForceLoadManager.renew(s.level,s.airportChunks,s.targetChunks);
                 s.missingTicks = 0;
@@ -437,11 +437,11 @@ public class CasMissionManager {
         return ChunkForceLoadManager.airport(level,ap);
     }
     private static UUID acquireTarget(ServerLevel level,Vec3 p){
-        return ChunkForceLoadManager.around(level,"cas",p.f_82479_,p.f_82481_,1);
+        return ChunkForceLoadManager.around(level,"cas",p.x,p.z,1);
     }
     private static void release(ServerLevel level,UUID ticket){ChunkForceLoadManager.release(level,ticket); }
 
     private static void message(ServerPlayer player, String text) {
-        if (player != null) player.m_5661_(Component.m_237113_(text), false);
+        if (player != null) player.displayClientMessage(Component.literal(text), false);
     }
 }

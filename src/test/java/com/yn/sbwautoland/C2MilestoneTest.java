@@ -27,6 +27,14 @@ public final class C2MilestoneTest {
         }
         return node;
     }
+    private static ClassNode jarBytecode(java.util.zip.ZipFile zf,String resource) throws Exception {
+        ClassNode node=new ClassNode();
+        var entry=Objects.requireNonNull(zf.getEntry(resource+".class"),resource);
+        try(var in=zf.getInputStream(entry)){
+            new ClassReader(in).accept(node,ClassReader.SKIP_DEBUG|ClassReader.SKIP_FRAMES);
+        }
+        return node;
+    }
     private static MethodNode method(ClassNode owner,String name){
         return owner.methods.stream().filter(m->m.name.equals(name)).findFirst().orElseThrow();
     }
@@ -76,26 +84,29 @@ public final class C2MilestoneTest {
                 .containsVersion(new org.apache.maven.artifact.versioning.DefaultArtifactVersion(entry.getValue())),
                 "local dependency "+entry+" "+range);
         }
+        boolean srgMode=false;
         var vehicle=bytecode("com/atsuishio/superbwarfare/entity/vehicle/base/VehicleEntity");
-        var hits=calls(method(vehicle,"m_6469_"));
+        String hurtName=vehicle.methods.stream().anyMatch(m->m.name.equals("m_6469_"))?"m_6469_":"hurt";
+        srgMode="m_6469_".equals(hurtName);
+        var hits=calls(method(vehicle,hurtName));
         check(hits.contains("VEHICLE_IMMUNE") && hits.indexOf("onHurt")>hits.indexOf("VEHICLE_IMMUNE")
-            && hits.lastIndexOf("m_6469_")>hits.indexOf("onHurt"),"native damage call order");
+            && hits.lastIndexOf(hurtName)>hits.indexOf("onHurt"),"native damage call order");
         float after=nativeHealth(method(vehicle,"onHurt"),100,11,100);
         check(after==89 && EngagementPolicy.vehicleResult(100,after,false),"SBW native HP loss");
         check(nativeHealth(method(vehicle,"onHurt"),100,800,100)==-1,"SBW native damage clamp");
         var policy=bytecode(PKG+"EngagementPolicy");
         check(calls(method(policy,"damage")).containsAll(List.of("target","scoped","getHealth","vehicleResult")),"packaged damage entry");
-        check(policy.methods.stream().anyMatch(m->m.name.startsWith("lambda$damage")&&calls(m).contains("m_6469_")),"native hurt invocation");
+        check(policy.methods.stream().anyMatch(m->m.name.startsWith("lambda$damage")&&calls(m).contains(hurtName)),"native hurt invocation");
         var command=bytecode(PKG+"AutoLandCommand");
         for(String forbidden:List.of("callOrStatus","recallToBase","orderStrike","issueOrder")){
             check(command.methods.stream().noneMatch(m->calls(m).contains(forbidden)),"old command "+forbidden);
         }
         check(command.methods.stream().anyMatch(m->calls(m).contains("abortAll")),"abort registration");
         var display=bytecode(PKG+"C2Display");
-        check(calls(method(display,"<init>")).containsAll(List.of("BLOCK","m_278166_","m_60913_")),"piston and blast properties");
-        check(calls(method(display,"m_6810_")).containsAll(List.of("root","m_7471_","panel")),"linked removal");
-        check(calls(method(display,"m_213897_")).containsAll(List.of("inspect","m_7731_","complete")),"scheduled assembly");
-        check(calls(method(display,"protect")).containsAll(List.of("setCanceled","m_7471_")),"creative no duplicate drops");
+        check(calls(method(display,"<init>")).containsAll(List.of("BLOCK",srgMode?"m_278166_":"pushReaction",srgMode?"m_60913_":"strength")),"piston and blast properties");
+        check(calls(method(display,srgMode?"m_6810_":"onRemove")).containsAll(List.of("root",srgMode?"m_7471_":"removeBlock","panel")),"linked removal");
+        check(calls(method(display,srgMode?"m_213897_":"tick")).containsAll(List.of("inspect",srgMode?"m_7731_":"setBlock","complete")),"scheduled assembly");
+        check(calls(method(display,"protect")).containsAll(List.of("setCanceled",srgMode?"m_7471_":"removeBlock")),"creative no duplicate drops");
         for(String guard:List.of("MissionCustomBlastMixin","MissionBlastMixin","MissionVehicleMixin","MissionShellMixin","MissionLevelMixin")){
             var mixin=bytecode(PKG+"mixin/"+guard);
             check(mixin.methods.stream().anyMatch(m->{
@@ -104,9 +115,36 @@ public final class C2MilestoneTest {
                     !Collections.disjoint(c,List.of("cancel","setReturnValue"));
             }),"active terrain guard "+guard);
         }
-        var carpet=bytecode("carpet/patches/EntityPlayerMPFake");
-        check(method(carpet,"createFake")!=null && calls(method(bytecode(PKG+"C2Server"),"tick")).contains("executeBatch"),"Carpet batch separation");
-        System.out.println("PASS installed SBW onHurt expression HP 100 -> "+after+", command guards, blast hooks, panels, Carpet batching");
+        check(calls(method(bytecode(PKG+"C2Server"),"tick")).contains("executeBatch"),"C2Server batch separation");
+        System.out.println("PASS installed SBW onHurt expression HP 100 -> "+after+", command guards, blast hooks, panels, C2Server batching");
+    }
+
+    public static void verifyReobfJar(String modJarPath, String sbwJarPath) throws Exception {
+        try(var modZip=new java.util.zip.ZipFile(modJarPath)){
+            var refmapEntry=modZip.getEntry("sbw_autoland.refmap.json");
+            check(refmapEntry!=null && refmapEntry.getSize()>50,"reobf jar refmap present and non-empty");
+            var manifestEntry=modZip.getEntry("META-INF/MANIFEST.MF");
+            check(manifestEntry!=null,"reobf jar MANIFEST.MF present");
+            String manifest=new String(modZip.getInputStream(manifestEntry).readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+            check(manifest.contains("MixinConfigs: sbw_autoland.mixins.json"),"MANIFEST.MF MixinConfigs");
+            var policy=jarBytecode(modZip,PKG+"EngagementPolicy");
+            check(policy.methods.stream().anyMatch(m->m.name.startsWith("lambda$damage")&&calls(m).contains("m_6469_")),"reobf native hurt m_6469_");
+            var display=jarBytecode(modZip,PKG+"C2Display");
+            check(calls(method(display,"<init>")).containsAll(List.of("BLOCK","m_278166_","m_60913_")),"reobf C2Display properties");
+            check(calls(method(display,"m_6810_")).containsAll(List.of("root","m_7471_","panel")),"reobf C2Display linked removal");
+            check(calls(method(display,"m_213897_")).containsAll(List.of("inspect","m_7731_","complete")),"reobf C2Display scheduled assembly");
+            check(calls(method(display,"protect")).containsAll(List.of("setCanceled","m_7471_")),"reobf C2Display protect");
+            check(calls(method(jarBytecode(modZip,PKG+"C2Server"),"tick")).contains("executeBatch"),"reobf C2Server batching");
+        }
+        if(sbwJarPath!=null && new java.io.File(sbwJarPath).isFile()){
+            try(var sbwZip=new java.util.zip.ZipFile(sbwJarPath)){
+                var vehicle=jarBytecode(sbwZip,"com/atsuishio/superbwarfare/entity/vehicle/base/VehicleEntity");
+                var hits=calls(method(vehicle,"m_6469_"));
+                check(hits.contains("VEHICLE_IMMUNE") && hits.indexOf("onHurt")>hits.indexOf("VEHICLE_IMMUNE")
+                    && hits.lastIndexOf("m_6469_")>hits.indexOf("onHurt"),"SRG SBW native damage call order");
+            }
+        }
+        System.out.println("PASS reobf jar bytecode + refmap + MANIFEST verification: "+modJarPath);
     }
     private static void lifecycle(UUID a,UUID b,UUID group,UUID pack) throws Exception{
         List<String> players=new ArrayList<>(List.of("A","B"));
@@ -133,12 +171,12 @@ public final class C2MilestoneTest {
         var state=new C2WorldState();
         state.flights.put(a,new C2WorldState.Home(b,"west","H01",2345,6,group));
         state.invalidate(pack);
-        var tag=state.m_7176_(new CompoundTag());
+        var tag=state.save(new CompoundTag());
         var read=C2WorldState.load(tag);
         check(read.flights.equals(state.flights) && read.detachOnJoin(pack) && !read.detachOnJoin(pack),"cargo and deferred unlink");
-        tag.m_128405_("version",1);
+        tag.putInt("version",1);
         check(C2WorldState.load(tag).flights.get(a).cargo()==null,"v1 migration");
-        tag.m_128405_("version",99);
+        tag.putInt("version",99);
         reject(()->C2WorldState.load(tag),"unknown schema");
         System.out.println("PASS player mutation, late RTB 150/300/600/1250/4096, retry handoff and NBT migration");
 
@@ -221,7 +259,7 @@ public final class C2MilestoneTest {
         reject(()->new Pick(r.id(),r.group(),"x".repeat(129)),"overlong stand");
         b.clear().writeByte(255);reject(()->Order.decode(b),"enum");
         b.clear().writeByte(0);reject(()->Order.decode(b),"truncated");
-        b.clear();b.m_130077_(r.id());b.writeByte(254);reject(()->Row.decode(b),"row kind");
+        b.clear();b.writeUUID(r.id());b.writeByte(254);reject(()->Row.decode(b),"row kind");
         b.clear().writeLong(0).writeLong(1).writeLong(2).writeInt(1025);reject(()->Frame.decode(b),"rows");
         b.clear().writeLong(0).writeLong(1).writeLong(2).writeInt(0).writeInt(1025);reject(()->Frame.decode(b),"removals");
         b.clear();new Order(Op.WATCH,HAND,0,1,1,1,1,List.of()).encode(b);b.writeByte(1);
@@ -319,10 +357,10 @@ public final class C2MilestoneTest {
 
         var data=new C2WorldState();
         data.flights.put(a,new C2WorldState.Home(b,"east","H01",1234));
-        var saved=data.m_7176_(new CompoundTag());
-        var item=saved.m_128437_("returns",10).m_128728_(0);
-        check(item.m_128431_().equals(Set.of("id","owner","base","stand","chunk")),"return-only schema");
-        item.m_128359_("attack","DROP");
+        var saved=data.save(new CompoundTag());
+        var item=saved.getList("returns",10).getCompound(0);
+        check(item.getAllKeys().equals(Set.of("id","owner","base","stand","chunk")),"return-only schema");
+        item.putString("attack","DROP");
         check(C2WorldState.load(saved).flights.equals(data.flights),"ignore legacy attack");
         var defaults=AirportConfig.class.getDeclaredMethod("createDefaults");
         defaults.setAccessible(true);
@@ -381,11 +419,7 @@ public final class C2MilestoneTest {
         C2Client.apply(new Frame(4,5,12,List.of(row),List.of(),false,""));
         check(C2Client.revision==0 && C2Client.rows.isEmpty(),"resync after loss");
 
-        Class<?> factory=Class.forName("net.minecraft.world.level.block.entity.BlockEntityType$BlockEntitySupplier",false,C2MilestoneTest.class.getClassLoader());
-        Object proxy=java.lang.reflect.Proxy.newProxyInstance(factory.getClassLoader(),new Class<?>[]{factory},(self,m,a1)->null);
-        Class<?> builder=net.minecraft.world.level.block.entity.BlockEntityType.Builder.class;
-        check(builder.isInstance(builder.getMethod("m_155273_",factory,net.minecraft.world.level.block.Block[].class)
-                .invoke(null,proxy,new net.minecraft.world.level.block.Block[0])),"SRG factory proxy");
+        check(net.minecraft.world.level.block.entity.BlockEntityType.Builder.of(C2DisplayEntity::new) != null, "BlockEntityType.Builder.of");
         System.out.println("PASS 4 orientations, projection, delta and order codecs");
         System.out.println("PASS C2MilestoneTest: "+count+" checks");
     }

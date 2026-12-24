@@ -188,8 +188,8 @@ public class EastAirportTest {
         check(ap.selectRunway(false, sqh, sqh.parkX, sqh.parkZ, r -> false, r -> 0).id.equals("RW-S"), "south preferred");
         check(ap.selectRunway(false, qra, qra.parkX, qra.parkZ, r -> false, r -> r.id.equals("RW-N") ? 4 : 0).id.equals("RW-S"), "queue balancing");
         check(ap.selectRunway(false, qra, qra.parkX, qra.parkZ, r -> true, r -> 0).id.equals("RW-N"), "both busy");
-        check(ap.bounds().f_82288_ < 13102 && ap.bounds().f_82291_ > 13846
-                && ap.bounds().f_82290_ < 389 && ap.bounds().f_82293_ > 769, "Airport bounds");
+        check(ap.bounds().minX < 13102 && ap.bounds().maxX > 13846
+                && ap.bounds().minZ < 389 && ap.bounds().maxZ > 769, "Airport bounds");
         System.out.println("PASS: " + count + " stand/runway paths, 78 parking departures, " + rolloutCount
                 + " sampled rollout routes, independent blueprint, congestion bypass and heavy/light runway selection");
     }

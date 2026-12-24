@@ -1,12 +1,12 @@
 modLoader="javafml"
-loaderVersion="[47,)"
-license="MIT"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
 
 [[mods]]
-modId="sbw_autoland"
-version="0.9.0-beta.1"
-displayName="SBW AutoLand - Generic Airfield & Air Support"
-authors="YNyao"
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="${mod_authors}"
 logoFile="logo.png"
 description='''
 Generic multi-runway airport scheduling, prioritized SIPP taxiing and go-around protection for Superb Warfare aircraft.
@@ -15,35 +15,35 @@ and the Qiang-5 "Kuangbiao No.1" stand-off bomb.
 Requires only Forge and Superb Warfare (no Carpet dependency).
 '''
 
-[[dependencies.sbw_autoland]]
+[[dependencies.${mod_id}]]
 modId="forge"
 mandatory=true
-versionRange="[47.2,)"
+versionRange="${forge_version_range}"
 ordering="NONE"
 side="BOTH"
 
-[[dependencies.sbw_autoland]]
+[[dependencies.${mod_id}]]
 modId="minecraft"
 mandatory=true
-versionRange="[1.20.1,1.21)"
+versionRange="${minecraft_version_range}"
 ordering="NONE"
 side="BOTH"
 
-[[dependencies.sbw_autoland]]
+[[dependencies.${mod_id}]]
 modId="superbwarfare"
 mandatory=true
 versionRange="[0.8.9,)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.sbw_autoland]]
+[[dependencies.${mod_id}]]
 modId="dragonrise_reforge"
 mandatory=false
 versionRange="[1.5.1,)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.sbw_autoland]]
+[[dependencies.${mod_id}]]
 modId="ashvehicle"
 mandatory=false
 versionRange="[1.20.1-4.6,)"

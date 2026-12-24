@@ -250,23 +250,23 @@ public class AutoLandController {
         java.util.Arrays.fill(hangarAircraftKeys, "");
         boolean hasActiveOrbitFormation = false;
 
-        if (requester != null && requester.m_9236_() instanceof ServerLevel level) {
-            hasActiveOrbitFormation = hasOrbitMission(level,requester.m_20148_());
+        if (requester != null && requester.level() instanceof ServerLevel level) {
+            hasActiveOrbitFormation = hasOrbitMission(level,requester.getUUID());
             // 1. Collect all active tasks (flying / taxiing jets)
             for (Map.Entry<Integer, Task> entry : ACTIVE_TASKS.entrySet()) {
-                Entity e = level.m_6815_(entry.getKey());
+                Entity e = level.getEntity(entry.getKey());
                 if (e instanceof VehicleEntity v) {
                     Task t = entry.getValue();
                     if (t.missionLevel != null && t.missionLevel != level) continue;
                     if (ap != null && !sameAirport(ap, t.airport)) continue;
                     boolean hasTgt = (t.strikeTarget != null && !t.returnToBase);
                     jets.add(new ClientAutoLandState.LiveJetInfo(
-                            v.m_19879_(),
-                            v.m_20185_(), v.m_20186_(), v.m_20189_(),
-                            v.m_146908_(), t.phase,
+                            v.getId(),
+                            v.getX(), v.getY(), v.getZ(),
+                            v.getYRot(), t.phase,
                             hasTgt,
-                            hasTgt ? t.strikeTarget.f_82479_ : 0.0,
-                            hasTgt ? t.strikeTarget.f_82481_ : 0.0, t.activeRunway.touchdownX, t.activeRunway.touchdownZ
+                            hasTgt ? t.strikeTarget.x : 0.0,
+                            hasTgt ? t.strikeTarget.z : 0.0, t.activeRunway.touchdownX, t.activeRunway.touchdownZ
                     ));
                     // Mark its home hangar as active mission (2)
                     if (ap != null && sameAirport(ap, t.airport) && t.hangar != null && ap.hangars != null) {
@@ -305,7 +305,7 @@ public class AutoLandController {
     }
 
     public static void start(VehicleEntity vehicle, ServerPlayer player, int mode, int airportIndex, int hangarIndex) {
-        if(!(vehicle.m_9236_() instanceof ServerLevel) || player==null || UnitRegistry.busy(vehicle)
+        if(!(vehicle.level() instanceof ServerLevel) || player==null || UnitRegistry.busy(vehicle)
                 || mode<MODE_RACETRACK || mode>MODE_TAKEOFF)return;
         AirportConfig.Airport ap = AirportConfig.getAirport(airportIndex);
         if (ap == null || hangarIndex< -1 || hangarIndex>=0 && ap.getHangar(hangarIndex)==null) return;
@@ -313,18 +313,18 @@ public class AutoLandController {
 
         Task prior=task(vehicle);
         if(hangar!=null && (prior==null || prior.hangar!=hangar)
-                && isHangarReserved((ServerLevel)vehicle.m_9236_(),ap,hangar))return;
+                && isHangarReserved((ServerLevel)vehicle.level(),ap,hangar))return;
         Task task = new Task(mode,ap,hangar);
-        task.commanderUuid=player.m_20148_();
-        if (vehicle.m_9236_() instanceof ServerLevel level) task.missionLevel = level;
+        task.commanderUuid=player.getUUID();
+        if (vehicle.level() instanceof ServerLevel level) task.missionLevel = level;
         if (!initializeRunway(vehicle, task, mode == MODE_TAKEOFF)) {
-            if (player != null) player.m_5661_(Component.m_237113_("§c[飞控系统] 没有适用跑道"), true);
+            if (player != null) player.displayClientMessage(Component.literal("§c[飞控系统] 没有适用跑道"), true);
             return;
         }
         if (mode == MODE_TAXI_HANGAR) {
             if (hangar == null) {
                 if (player != null) {
-                    player.m_5661_(Component.m_237113_("§c[地面滑行] 该机场未配置机库坐标"), true);
+                    player.displayClientMessage(Component.literal("§c[地面滑行] 该机场未配置机库坐标"), true);
                 }
                 return;
             }
@@ -339,11 +339,11 @@ public class AutoLandController {
         }
 
         if (ap.taxiwayGraph() != null && (mode == MODE_TAKEOFF || mode == MODE_TAXI_HANGAR) && task.taxiPath.isEmpty()) {
-            if (player != null) player.m_5661_(Component.m_237113_("§c[地面滑行] 飞机不在已配置黄线附近，无法安全规划滑行"), true);
+            if (player != null) player.displayClientMessage(Component.literal("§c[地面滑行] 飞机不在已配置黄线附近，无法安全规划滑行"), true);
             return;
         }
         registerTask(task);
-        if(!vehicle.m_20096_()) C2WorldState.track(vehicle,task);
+        if(!vehicle.onGround()) C2WorldState.track(vehicle,task);
         vehicle.setLoiterActive(true);
         if (player != null) {
             String desc;
@@ -356,8 +356,8 @@ public class AutoLandController {
             } else {
                 desc = "§a五边等待盘旋";
             }
-            player.m_5661_(Component.m_237113_("§7[飞控系统] " + desc + " §f-> §e" + ap.name), true);
-            NetworkHandler.sendStatusToClient(player, vehicle.m_19879_(), mode, task.phase, ap.name, 0f, 0f, 0f);
+            player.displayClientMessage(Component.literal("§7[飞控系统] " + desc + " §f-> §e" + ap.name), true);
+            NetworkHandler.sendStatusToClient(player, vehicle.getId(), mode, task.phase, ap.name, 0f, 0f, 0f);
         }
     }
 
@@ -371,7 +371,7 @@ public class AutoLandController {
         Task task = new Task(MODE_CAS_STRIKE, ap, hangar);
         task.isUnmannedCas = true;
         task.commanderUuid = commanderUuid;
-        task.missionLevel = (ServerLevel) vehicle.m_9236_();
+        task.missionLevel = (ServerLevel) vehicle.level();
         task.strikeTarget = targetPos;
         task.aircraft = aircraft;
         task.hasNativeFuel = vehicle.hasEnergyStorage() && vehicle.getEnergy() > vehicle.getMaxEnergy() / 10;
@@ -402,7 +402,7 @@ public class AutoLandController {
         task.hasNativeFuel = vehicle.hasEnergyStorage() && vehicle.getEnergy() > vehicle.getMaxEnergy() / 10;
         task.quota.configure(0,false);
         task.commanderUuid = commanderUuid;
-        task.missionLevel = (ServerLevel) vehicle.m_9236_();
+        task.missionLevel = (ServerLevel) vehicle.level();
         task.strikeTarget = targetPos;
         task.launchOrder = ++nextLaunchOrder;
         task.heavyRunwayRequired = true;
@@ -420,8 +420,8 @@ public class AutoLandController {
     }
 
     private static boolean initializeRunway(VehicleEntity vehicle, Task task, boolean departure) {
-        task.aircraftId=vehicle.m_20148_();
-        task.vehicleId = vehicle.m_19879_();
+        task.aircraftId=vehicle.getUUID();
+        task.vehicleId = vehicle.getId();
         task.departureHangar = CasMissionManager.parkedHangar(task.airport, vehicle);
         task.heavyRunwayRequired = AircraftCatalog.requiresHeavyRunway(vehicle)
                 || (task.departureHangar != null && "heavy".equals(task.departureHangar.size));
@@ -433,7 +433,7 @@ public class AutoLandController {
         var runway = assignment.runway();
         var end = assignment.end();
         var endGeom = assignment.endGeom();
-        Task task = ACTIVE_TASKS.get(vehicle.m_19879_());
+        Task task = ACTIVE_TASKS.get(vehicle.getId());
         if (task == null) return;
         if (!runway.id.equals(task.activeRunway.id)) {
             RunwayTower.releaseFromAll(task.vehicleId);
@@ -454,7 +454,7 @@ public class AutoLandController {
         task.plannedDepartureRoute = assignment.route();
         task.taxiDepartureTicks = assignment.trajectory() == null ? List.of() : assignment.trajectory().departureTicks();
         task.launchDelayTicks = delay;
-        task.taxiScheduleEpoch = vehicle.m_9236_().m_46467_() + delay - assignment.launchDelayTicks();
+        task.taxiScheduleEpoch = vehicle.level().getGameTime() + delay - assignment.launchDelayTicks();
         double roll = RunwayTower.isExtremeMode() ? MultiRunwayScheduler.T_ROLL_EXTREME_SEC
                 : MultiRunwayScheduler.T_ROLL_STANDARD_SEC;
         task.taxiGoalClearTick = task.taxiScheduleEpoch + Math.round((assignment.estimatedFinishSec() - roll) * 20.0);
@@ -498,14 +498,14 @@ public class AutoLandController {
         var table = new SippTaxiPlanner.ReservationTable();
         TaxiwayGraph graph = airport.taxiwayGraph();
         if (graph == null || level == null) return table;
-        long now = level.m_46467_();
+        long now = level.getGameTime();
         for (Task t : ACTIVE_TASKS.values()) {
             if ((except != null && t.vehicleId == except.vehicleId) || t.missionLevel != level || !sameAirport(t.airport, airport)) continue;
             if (t.phase != PHASE_LAUNCH_WAIT && t.phase != PHASE_TAXI_TO_RUNWAY && t.phase != PHASE_TAXI_TO_HANGAR) continue;
             VehicleEntity plane = findTaskVehicle(t, t.vehicleId);
             if (plane == null) continue;
             table.reserveActivePath(graph, taxiPoints(t), t.taxiStep,
-                    new TaxiwayGraph.Point(plane.m_20185_(), plane.m_20189_()),
+                    new TaxiwayGraph.Point(plane.getX(), plane.getZ()),
                     t.phase == PHASE_LAUNCH_WAIT ? t.launchDelayTicks / 20.0 : 0,
                     t.phase == PHASE_TAXI_TO_HANGAR ? List.of() : t.taxiDepartureTicks,
                     now - t.taxiScheduleEpoch, (t.taxiGoalClearTick - now) / 20.0);
@@ -559,8 +559,8 @@ public class AutoLandController {
         RunwayTower.EndGeometry chosenEndGeom = null;
 
         if (departure) {
-            double refX = vehicle.m_20185_();
-            double refZ = vehicle.m_20189_();
+            double refX = vehicle.getX();
+            double refZ = vehicle.getZ();
             String sid = task.departureHangar != null ? task.departureHangar.id : ("AC-" + task.vehicleId);
             MultiRunwayScheduler.DepartureRequest req = new MultiRunwayScheduler.DepartureRequest(
                     0, sid, refX, refZ, task.heavyRunwayRequired, task.departureHangar);
@@ -623,15 +623,15 @@ public class AutoLandController {
     private static RunwayTower towerFor(Task task, AirportConfig.Airport.Runway runway) {
         RunwayTower tower = RunwayTower.get(task.missionLevel, task.airport, runway);
         if (task.missionLevel != null) {
-            tower.setClockTick(task.missionLevel.m_46467_());
+            tower.setClockTick(task.missionLevel.getGameTime());
         }
         return tower;
     }
 
     private static void selectDepartureEnd(VehicleEntity vehicle, Task task) {
         RunwayTower.RunwayGeometry geom = towerFor(task).geometry();
-        double refX = task.departureHangar != null ? task.departureHangar.parkX : vehicle.m_20185_();
-        double refZ = task.departureHangar != null ? task.departureHangar.parkZ : vehicle.m_20189_();
+        double refX = task.departureHangar != null ? task.departureHangar.parkX : vehicle.getX();
+        double refZ = task.departureHangar != null ? task.departureHangar.parkZ : vehicle.getZ();
         RunwayTower.EndGeometry chosen = geom.selectNearestEnd(refX, refZ);
         task.departureEnd = chosen.end();
         task.departureEndGeom = chosen;
@@ -702,8 +702,8 @@ public class AutoLandController {
     }
 
     static Task task(VehicleEntity v){
-        Task t=ACTIVE_TASKS.get(v.m_19879_());
-        return t!=null && t.missionLevel==v.m_9236_() && v.m_20148_().equals(t.aircraftId)?t:null;
+        Task t=ACTIVE_TASKS.get(v.getId());
+        return t!=null && t.missionLevel==v.level() && v.getUUID().equals(t.aircraftId)?t:null;
     }
     static List<Task> formationTasks(ServerLevel level, UUID formationId) {
         if (level == null || formationId == null) return List.of();
@@ -726,7 +726,7 @@ public class AutoLandController {
         for(Task t:List.copyOf(ACTIVE_TASKS.values())){
             if(t.missionLevel!=l || !t.isUnmannedCas || t.recallRequested || t.returnToBase ||
                     !C2Policy.route(actor,t.commanderUuid,t.formationId,group,t.aircraftId,selection)
-                    || !(l.m_8791_(t.aircraftId) instanceof VehicleEntity v) || task(v)!=t)continue;
+                    || !(l.getEntity(t.aircraftId) instanceof VehicleEntity v) || task(v)!=t)continue;
             if(group!=null && !isOrbitTask(t,l))continue;
             if(target==null){
                 C2Server.revoke(t.aircraftId);
@@ -734,13 +734,13 @@ public class AutoLandController {
                 else {
                     if(t.mode==MODE_AIRDROP_SORTIE)AirdropManager.cancelDrop(v);
                     t.recallRequested=true;
-                    t.recallAt=l.m_46467_()+t.formationSlot*40L;
+                    t.recallAt=l.getGameTime()+t.formationSlot*40L;
                     t.returnOrder=++nextReturnOrder;
                     if(t.phase>=PHASE_STRIKE_ENROUTE)t.phase=PHASE_RTB_HOLD;
                 }
             } else {
                 if(t.mode!=MODE_CAS_STRIKE || t.loadout.mode()==AircraftCatalog.Q5_NUKE ||
-                        !CasMissionManager.moveTargetChunks(v.m_19879_(),target))continue;
+                        !CasMissionManager.moveTargetChunks(v.getId(),target))continue;
                 t.standby=hold;
                 t.strikeTarget=t.orbitCenter=target;
                 t.attackDirection=null;
@@ -758,18 +758,18 @@ public class AutoLandController {
     }
     static void clearTasks(){ACTIVE_TASKS.clear();GROUND_TRAFFIC.clear();RunwayTower.clearAll();MultiRunwayScheduler.CorridorTokenManager.clearAll();AerialFormationManager.clearAll();TacticalAttackManager.clearAll();}
     static boolean recover(VehicleEntity v,UUID commander,AirportConfig.Airport ap,AirportConfig.Airport.Hangar h){
-        boolean aboard=v.getNthEntity(0) instanceof ServerPlayer p && commander.equals(p.m_20148_());
+        boolean aboard=v.getNthEntity(0) instanceof ServerPlayer p && commander.equals(p.getUUID());
         Task t=new Task(aboard?MODE_AUTOLAND:MODE_CAS_STRIKE,ap,h);
         t.isUnmannedCas=!aboard;
         t.commanderUuid=commander;
         t.formationId=UUID.randomUUID();
-        t.missionLevel=(ServerLevel)v.m_9236_();
+        t.missionLevel=(ServerLevel)v.level();
         t.aircraft=AircraftCatalog.identify(v);
         if(t.aircraft!=null)t.loadout=t.aircraft.loadout(AircraftCatalog.AUTO);
         if(!initializeRunway(v,t,false))return false;
         t.recallRequested=true;
         beginReturn(t);
-        if(v.m_20096_() && h!=null){
+        if(v.onGround() && h!=null){
             buildTaxiToHangarPath(v,t);
             t.phase=PHASE_TAXI_TO_HANGAR;
         }
@@ -783,7 +783,7 @@ public class AutoLandController {
     static void beginReturn(Task task) {
         releaseGroundTraffic(task);
         if(task.aircraftId!=null)C2Server.revoke(task.aircraftId);
-        if(task.mode==MODE_AIRDROP_SORTIE && task.missionLevel.m_8791_(task.aircraftId) instanceof VehicleEntity plane)
+        if(task.mode==MODE_AIRDROP_SORTIE && task.missionLevel.getEntity(task.aircraftId) instanceof VehicleEntity plane)
             AirdropManager.cancelDrop(plane);
         task.returnToBase = true;
         if (task.returnOrder == 0) task.returnOrder = ++nextReturnOrder;
@@ -792,20 +792,20 @@ public class AutoLandController {
 
     private static VehicleEntity findTaskVehicle(Task task, int vehicleId) {
         if (task.missionLevel == null) return null;
-        Entity e = task.missionLevel.m_6815_(vehicleId);
+        Entity e = task.missionLevel.getEntity(vehicleId);
         return e instanceof VehicleEntity v ? v : null;
     }
 
     private static boolean isOnRunwayZone(AirportConfig.Airport.Runway ap, VehicleEntity v) {
         if (v == null || ap == null) return false;
-        if (v.m_20185_() < ap.minX - 4 || v.m_20185_() > ap.maxX + 4
-                || v.m_20189_() < ap.minZ - 4 || v.m_20189_() > ap.maxZ + 4) {
+        if (v.getX() < ap.minX - 4 || v.getX() > ap.maxX + 4
+                || v.getZ() < ap.minZ - 4 || v.getZ() > ap.maxZ + 4) {
             return false;
         }
         // Tight orientation-independent lateral strip (~15.5m from centerline) so aircraft turning off
         // a 45-deg RET vacate the runway lock promptly instead of lingering for 5+ seconds!
-        double dx = v.m_20185_() - ap.touchdownX;
-        double dz = v.m_20189_() - ap.touchdownZ;
+        double dx = v.getX() - ap.touchdownX;
+        double dz = v.getZ() - ap.touchdownZ;
         double lateral = Math.abs(dx * ap.sideX() + dz * ap.sideZ());
         return lateral <= 15.5;
     }
@@ -818,23 +818,23 @@ public class AutoLandController {
         if (task.missionLevel == null) return false;
         AABB zone = new AABB(runway.minX - 4, runway.touchdownY - 8, runway.minZ - 4,
                 runway.maxX + 4, runway.touchdownY + 18, runway.maxZ + 4);
-        return task.missionLevel.m_45976_(VehicleEntity.class, zone).stream()
-                .anyMatch(v -> v.m_19879_() != task.vehicleId && v.m_6084_()
-                        && !ACTIVE_TASKS.containsKey(v.m_19879_())
+        return task.missionLevel.getEntitiesOfClass(VehicleEntity.class, zone).stream()
+                .anyMatch(v -> v.getId() != task.vehicleId && v.isAlive()
+                        && !ACTIVE_TASKS.containsKey(v.getId())
                         && !AirdropManager.isCargoTethered(v)
-                        && (v.m_20202_() == null || v.m_20202_().m_19879_() != task.vehicleId)
-                        && isOnRunwayZone(runway, v) && v.m_20186_() <= runway.touchdownY + 18);
+                        && (v.getVehicle() == null || v.getVehicle().getId() != task.vehicleId)
+                        && isOnRunwayZone(runway, v) && v.getY() <= runway.touchdownY + 18);
     }
 
     private static boolean runwayOccupied(Task task, AirportConfig.Airport.Runway runway) {
         if (task.missionLevel == null) return false;
         AABB zone = new AABB(runway.minX - 4, runway.touchdownY - 8, runway.minZ - 4,
                 runway.maxX + 4, runway.touchdownY + 18, runway.maxZ + 4);
-        return task.missionLevel.m_45976_(VehicleEntity.class, zone).stream()
-                .anyMatch(v -> v.m_19879_() != task.vehicleId && v.m_6084_()
+        return task.missionLevel.getEntitiesOfClass(VehicleEntity.class, zone).stream()
+                .anyMatch(v -> v.getId() != task.vehicleId && v.isAlive()
                         && !AirdropManager.isCargoTethered(v)
-                        && (v.m_20202_() == null || v.m_20202_().m_19879_() != task.vehicleId)
-                        && isOnRunwayZone(runway, v) && v.m_20186_() <= runway.touchdownY + 18);
+                        && (v.getVehicle() == null || v.getVehicle().getId() != task.vehicleId)
+                        && isOnRunwayZone(runway, v) && v.getY() <= runway.touchdownY + 18);
     }
 
     /**
@@ -871,7 +871,7 @@ public class AutoLandController {
                     || other.phase == PHASE_ROLLOUT || other.runwayEntryReserved) return true;
             if (other.phase == PHASE_CLIMB) {
                 VehicleEntity ov = findTaskVehicle(other, entry.getKey());
-                if (ov != null && ov.m_20186_() - runway.touchdownY < 18.0) return true;
+                if (ov != null && ov.getY() - runway.touchdownY < 18.0) return true;
             }
         }
         return runwayOccupied(task, runway);
@@ -904,7 +904,7 @@ public class AutoLandController {
         vehicle.setPower(0f);
         vehicle.setGearUp(false);
         task.pendingPostVel = new Vec3(0, -0.04, 0);
-        vehicle.m_20256_(task.pendingPostVel);
+        vehicle.setDeltaMovement(task.pendingPostVel);
         task.forceZeroPowerPost = true;
         if (task.launchDelayTicks == 0 && (task.airport.taxiwayGraph() != null || !taxiwayTrafficAhead(task))) {
             if (task.airport.taxiwayGraph() == null || !task.taxiPath.isEmpty())
@@ -918,8 +918,8 @@ public class AutoLandController {
     }
 
     private static double alongTrack(AirportConfig.Airport.Runway runway, VehicleEntity v) {
-        return (v.m_20185_() - runway.touchdownX) * runway.fwdX()
-                + (v.m_20189_() - runway.touchdownZ) * runway.fwdZ();
+        return (v.getX() - runway.touchdownX) * runway.fwdX()
+                + (v.getZ() - runway.touchdownZ) * runway.fwdZ();
     }
 
     /**
@@ -1052,7 +1052,7 @@ public class AutoLandController {
     }
 
     private static void waitForReturn(VehicleEntity vehicle, Task task) {
-        if (task.recallRequested && !task.returnToBase && task.missionLevel.m_46467_() >= task.recallAt) {
+        if (task.recallRequested && !task.returnToBase && task.missionLevel.getGameTime() >= task.recallAt) {
             task.returnToBase = true;
         }
         if (task.returnToBase && task.tickCounter - task.lastRunwaySelectionTick >= 40)
@@ -1074,8 +1074,8 @@ public class AutoLandController {
     }
 
     public static void stop(VehicleEntity vehicle, ServerPlayer player, boolean silent) {
-        RunwayTower.releaseFromAll(vehicle.m_19879_());
-        Task removed = ACTIVE_TASKS.remove(vehicle.m_19879_());
+        RunwayTower.releaseFromAll(vehicle.getId());
+        Task removed = ACTIVE_TASKS.remove(vehicle.getId());
         AirdropManager.cancelDrop(vehicle);
         if(removed!=null){
             releaseGroundTraffic(removed);
@@ -1086,7 +1086,7 @@ public class AutoLandController {
         }
         if(removed!=null && removed.isUnmannedCas){
             UnitRegistry.release(removed.missionLevel,removed.aircraftId);
-            AirdropSortieManager.cleanupPilot(vehicle.m_19879_(),"Flight ended");
+            AirdropSortieManager.cleanupPilot(vehicle.getId(),"Flight ended");
         }
         vehicle.setLoiterActive(false);
         if (removed != null && removed.loadout != null && removed.loadout.mode() == AircraftCatalog.Q5_NUKE) {
@@ -1094,15 +1094,15 @@ public class AutoLandController {
             vehicle.setSprintInputDown(false);
         }
         if (removed != null && removed.isUnmannedCas) {
-            CasMissionManager.cleanupPilot(vehicle.m_19879_(), "CAS task ended");
+            CasMissionManager.cleanupPilot(vehicle.getId(), "CAS task ended");
         }
         vehicle.setMouseMoveSpeedX(0f);
         vehicle.setMouseMoveSpeedY(0f);
         vehicle.setDownInputDown(false);
         if (player != null) {
-            NetworkHandler.sendStatusToClient(player, vehicle.m_19879_(), MODE_OFF, PHASE_NONE, "", 0f, 0f, 0f);
+            NetworkHandler.sendStatusToClient(player, vehicle.getId(), MODE_OFF, PHASE_NONE, "", 0f, 0f, 0f);
             if (!silent && removed != null) {
-                player.m_5661_(Component.m_237113_("§e[飞控系统] 已解除托管，移交手动控制"), true);
+                player.displayClientMessage(Component.literal("§e[飞控系统] 已解除托管，移交手动控制"), true);
             }
         }
     }
@@ -1130,8 +1130,8 @@ public class AutoLandController {
     private static void buildTaxiToHangarPath(VehicleEntity vehicle, Task task) {
         AirportConfig.Airport ap = task.airport;
         AirportConfig.Airport.Hangar h = task.hangar;
-        double px = vehicle.m_20185_();
-        double pz = vehicle.m_20189_();
+        double px = vehicle.getX();
+        double pz = vehicle.getZ();
         task.taxiPath.clear();
         task.taxiStep = 0;
         if (ap.taxiwayGraph() != null) {
@@ -1174,10 +1174,10 @@ public class AutoLandController {
             double[] last = task.taxiPath.get(task.taxiPath.size() - 1);
             if (last[0] - prev[0] < -1.0) swingSign = -1.0;
         }
-        double swingX = Mth.m_14008_(h.parkX + swingSign * sideMag, minX, maxX);
+        double swingX = Mth.clamp(h.parkX + swingSign * sideMag, minX, maxX);
         if (Math.abs(swingX - h.parkX) < 8.0) {
             swingSign = -swingSign;
-            swingX = Mth.m_14008_(h.parkX + swingSign * sideMag, minX, maxX);
+            swingX = Mth.clamp(h.parkX + swingSign * sideMag, minX, maxX);
         }
         double midZ = (h.parkZ + h.entryZ) * 0.5;
         double backZ = h.parkZ - (heavy ? 18.0 : 11.0);
@@ -1185,15 +1185,15 @@ public class AutoLandController {
         task.taxiPath.remove(task.taxiPath.size() - 1);
         task.taxiPath.add(new double[]{swingX, h.entryZ});
         task.taxiPath.add(new double[]{swingX, midZ});
-        task.taxiPath.add(new double[]{Mth.m_14008_(h.parkX + swingSign * (sideMag * 0.45), minX, maxX), backZ});
+        task.taxiPath.add(new double[]{Mth.clamp(h.parkX + swingSign * (sideMag * 0.45), minX, maxX), backZ});
         task.taxiPath.add(new double[]{h.parkX, backZ + 2.0});
         task.taxiPath.add(new double[]{h.parkX, h.parkZ});
     }
 
     private static void buildTaxiToRunwayPath(VehicleEntity vehicle, Task task) {
         AirportConfig.Airport ap = task.airport;
-        double px = vehicle.m_20185_();
-        double pz = vehicle.m_20189_();
+        double px = vehicle.getX();
+        double pz = vehicle.getZ();
         task.taxiPath.clear();
         task.taxiStep = 0;
         task.takeoffAligned = false;
@@ -1275,8 +1275,8 @@ public class AutoLandController {
     private static boolean planGraphTaxi(VehicleEntity vehicle, Task task, TaxiwayGraph.Point destination,
                                          Set<TaxiwayGraph.Edge> excluded, boolean allowOppositeFallback, boolean isDeparture) {
         TaxiwayGraph graph = task.airport.taxiwayGraph();
-        TaxiwayGraph.Point from = new TaxiwayGraph.Point(vehicle.m_20185_(), vehicle.m_20189_());
-        double yaw = Math.toRadians(vehicle.m_146908_());
+        TaxiwayGraph.Point from = new TaxiwayGraph.Point(vehicle.getX(), vehicle.getZ());
+        double yaw = Math.toRadians(vehicle.getYRot());
         double dx = -Math.sin(yaw), dz = Math.cos(yaw);
         Map<TaxiwayGraph.Edge, Integer> flow = isDeparture && allowOppositeFallback ? Map.of()
                 : snapshotDirectedFlow(task.missionLevel, task.airport, task);
@@ -1326,7 +1326,7 @@ public class AutoLandController {
         if (releaseClaims) releaseGroundTraffic(task);
         task.taxiPath.clear();
         for (var point : route) task.taxiPath.add(new double[]{point.x(), point.z()});
-        TaxiwayGraph.Point position = new TaxiwayGraph.Point(vehicle.m_20185_(), vehicle.m_20189_());
+        TaxiwayGraph.Point position = new TaxiwayGraph.Point(vehicle.getX(), vehicle.getZ());
         task.taxiStep = route.size() > 1 && position.distance(route.get(0)) <= 5.0 ? 1 : 0;
     }
 
@@ -1356,7 +1356,7 @@ public class AutoLandController {
         }
         VehicleEntity blocker = findTaskVehicle(other, other.vehicleId);
         if (blocker == null) return;
-        double dot = Math.cos(Math.toRadians(vehicle.m_146908_() - blocker.m_146908_()));
+        double dot = Math.cos(Math.toRadians(vehicle.getYRot() - blocker.getYRot()));
         if (dot > -0.5) {
             task.mutualStallTicks = 0;
             return;
@@ -1402,13 +1402,13 @@ public class AutoLandController {
         // radar and lane/junction/corridor claims still protect against actual late arrivals.
         if (departure && task.taxiStep > 0 && task.taxiStep <= task.taxiDepartureTicks.size()
                 && task.taxiDepartureTicks.get(task.taxiStep - 1) > 0
-                && vehicle.m_9236_().m_46467_() - task.taxiScheduleEpoch < task.taxiDepartureTicks.get(task.taxiStep - 1)) {
+                && vehicle.level().getGameTime() - task.taxiScheduleEpoch < task.taxiDepartureTicks.get(task.taxiStep - 1)) {
             releaseUnenteredRunway(task);
             holdGround(vehicle, task);
             return false;
         }
         TaxiwayGraph.Point to = taxiPoint(task, task.taxiStep);
-        TaxiwayGraph.Point position = new TaxiwayGraph.Point(vehicle.m_20185_(), vehicle.m_20189_());
+        TaxiwayGraph.Point position = new TaxiwayGraph.Point(vehicle.getX(), vehicle.getZ());
         TaxiwayGraph.Point from = task.taxiStep > 0 ? taxiPoint(task, task.taxiStep - 1) : position;
         TaxiwayGraph.Edge edge = graph.edgeBetween(from, to);
         AirportTopology topo = task.airport.topology();
@@ -1482,23 +1482,23 @@ public class AutoLandController {
     }
 
     public static boolean tick(VehicleEntity vehicle) {
-        Task task = ACTIVE_TASKS.get(vehicle.m_19879_());
+        Task task = ACTIVE_TASKS.get(vehicle.getId());
         if (task == null) {
             return false;
         }
-        if (vehicle.m_9236_().f_46443_) {
+        if (vehicle.level().isClientSide) {
             return true;
         }
 
-        if(task.isUnmannedCas || !vehicle.m_20096_())C2WorldState.track(vehicle,task);
+        if(task.isUnmannedCas || !vehicle.onGround())C2WorldState.track(vehicle,task);
         if(task.isUnmannedCas){
             boolean valid=task.mode==MODE_AIRDROP_SORTIE?AirdropSortieManager.validPilot(vehicle):CasMissionManager.validPilot(vehicle);
             if(!valid){releaseGroundTraffic(task);AirdropManager.cancelDrop(vehicle);C2Server.revoke(task.aircraftId);return true;}
-            if(task.progress==null || task.progress.m_82557_(vehicle.m_20182_())>=4){
-                task.stalled=0;task.progress=vehicle.m_20182_();
+            if(task.progress==null || task.progress.distanceToSqr(vehicle.position())>=4){
+                task.stalled=0;task.progress=vehicle.position();
             }else if(++task.stalled>4800 || task.tickCounter>72000){
                 AirdropManager.cancelDrop(vehicle);
-                if(vehicle.m_20096_() && task.phase==PHASE_LAUNCH_WAIT)stop(vehicle,null,true);
+                if(vehicle.onGround() && task.phase==PHASE_LAUNCH_WAIT)stop(vehicle,null,true);
                 else {
                     forgetTask(task.vehicleId);
                     CasMissionManager.cleanupPilot(task.vehicleId,"RTB recovery");
@@ -1506,15 +1506,15 @@ public class AutoLandController {
                 }
                 return true;
             }
-            double distance=Math.hypot(vehicle.m_20185_()-task.airport.touchdownX,vehicle.m_20189_()-task.airport.touchdownZ);
+            double distance=Math.hypot(vehicle.getX()-task.airport.touchdownX,vehicle.getZ()-task.airport.touchdownZ);
             boolean depleted=task.quota.bingo(vehicle.getEnergy(),task.hasNativeFuel?vehicle.getMaxEnergy():0,distance);
             boolean unsafe=task.mode==MODE_AIRDROP_SORTIE && task.phase!=PHASE_AIRDROP_DROP && task.phase!=PHASE_AIRDROP_EGRESS
                 && (task.manifest==null || !task.manifest.equals(AirdropManager.manifest(vehicle)));
             if(!task.recallRequested && !task.returnToBase && (depleted || unsafe)){
-                if(task.phase==PHASE_LAUNCH_WAIT || vehicle.m_20096_() &&
+                if(task.phase==PHASE_LAUNCH_WAIT || vehicle.onGround() &&
                         (task.phase==PHASE_TAXI_TO_RUNWAY || task.phase==PHASE_TAKEOFF_ROLL)){
                     vehicle.setPower(0);
-                    vehicle.m_20256_(Vec3.f_82478_);
+                    vehicle.setDeltaMovement(Vec3.ZERO);
                     stop(vehicle,null,true);
                     return true;
                 }
@@ -1522,8 +1522,8 @@ public class AutoLandController {
                 else task.recallRequested=true;
             }
             if(!ChunkForceLoadManager.follow(vehicle,task)){
-                vehicle.setPower(0);vehicle.m_20256_(Vec3.f_82478_);
-                task.pendingPostVel=Vec3.f_82478_;return true;
+                vehicle.setPower(0);vehicle.setDeltaMovement(Vec3.ZERO);
+                task.pendingPostVel=Vec3.ZERO;return true;
             }
         }
         task.tickCounter++;
@@ -1532,7 +1532,7 @@ public class AutoLandController {
         task.forceZeroPowerPost = false;
 
         ServerPlayer driver = null;
-        Entity passenger = vehicle.m_146895_();
+        Entity passenger = vehicle.getFirstPassenger();
         if (passenger instanceof ServerPlayer sp) {
             driver = sp;
         }
@@ -1544,9 +1544,9 @@ public class AutoLandController {
             assignRunway(vehicle, task, false);
         }
         AirportConfig.Airport.Runway ap = task.activeRunway;
-        double px = vehicle.m_20185_();
-        double py = vehicle.m_20186_();
-        double pz = vehicle.m_20189_();
+        double px = vehicle.getX();
+        double py = vehicle.getY();
+        double pz = vehicle.getZ();
 
         double dx = px - ap.touchdownX;
         double dz = pz - ap.touchdownZ;
@@ -1558,7 +1558,7 @@ public class AutoLandController {
         double along = dx * fwdX + dz * fwdZ;
         double cross = dx * sideX + dz * sideZ;
         double altAbove = py - ap.touchdownY;
-        float headingErr = Mth.m_14177_(ap.headingYaw - vehicle.m_146908_());
+        float headingErr = Mth.wrapDegrees(ap.headingYaw - vehicle.getYRot());
 
         // Manual takeover checks (disabled for unmanned Carpet fake-player CAS missions!)
         if (!task.isUnmannedCas && task.graceTicks <= 0) {
@@ -1566,7 +1566,7 @@ public class AutoLandController {
                 if (vehicle.downInputDown() || vehicle.backInputDown()) {
                     stop(vehicle, driver, true);
                     if (driver != null) {
-                        driver.m_5661_(Component.m_237113_("§a[进近系统] 直线对准接管成功！请按 Shift 减速接地"), true);
+                        driver.displayClientMessage(Component.literal("§a[进近系统] 直线对准接管成功！请按 Shift 减速接地"), true);
                     }
                     return true;
                 }
@@ -1574,7 +1574,7 @@ public class AutoLandController {
                 if (vehicle.forwardInputDown()) {
                     stop(vehicle, driver, true);
                     if (driver != null) {
-                        driver.m_5661_(Component.m_237113_("§e[进近系统] 检测到加油门，已中断自动降落（复飞）"), true);
+                        driver.displayClientMessage(Component.literal("§e[进近系统] 检测到加油门，已中断自动降落（复飞）"), true);
                     }
                     return true;
                 }
@@ -1583,7 +1583,7 @@ public class AutoLandController {
                 if (vehicle.forwardInputDown() || vehicle.backInputDown() || vehicle.leftInputDown() || vehicle.rightInputDown()) {
                     stop(vehicle, driver, true);
                     if (driver != null) {
-                        driver.m_5661_(Component.m_237113_("§e[地面滑行] 检测到手动操作，已立即解除滑行托管"), true);
+                        driver.displayClientMessage(Component.literal("§e[地面滑行] 检测到手动操作，已立即解除滑行托管"), true);
                     }
                     return true;
                 }
@@ -1591,7 +1591,7 @@ public class AutoLandController {
                 if (vehicle.backInputDown() || vehicle.downInputDown()) {
                     stop(vehicle, driver, true);
                     if (driver != null) {
-                        driver.m_5661_(Component.m_237113_("§e[自动起飞] 检测到减速/刹车，已中断自动起飞"), true);
+                        driver.displayClientMessage(Component.literal("§e[自动起飞] 检测到减速/刹车，已中断自动起飞"), true);
                     }
                     return true;
                 }
@@ -1665,7 +1665,7 @@ public class AutoLandController {
                 label = task.airport.name + " [" + task.hangar.id + "]";
             }
             NetworkHandler.sendStatusToClient(
-                    driver, vehicle.m_19879_(), task.mode, task.phase,
+                    driver, vehicle.getId(), task.mode, task.phase,
                     label, distInfo, (float) cross, (float) altAbove
             );
         }
@@ -1708,12 +1708,12 @@ public class AutoLandController {
                 double joinCross = 100.0;
                 double tx = ap.touchdownX + joinAlong * fwdX + joinCross * sideX;
                 double tz = ap.touchdownZ + joinAlong * fwdZ + joinCross * sideZ;
-                Vec3 velocity = vehicle.m_20184_();
-                double horizontalSpeed = Math.hypot(velocity.f_82479_, velocity.f_82481_);
-                double yaw = Math.toRadians(vehicle.m_146908_());
-                double dirX = horizontalSpeed > 0.1 ? velocity.f_82479_ / horizontalSpeed : -Math.sin(yaw);
-                double dirZ = horizontalSpeed > 0.1 ? velocity.f_82481_ / horizontalSpeed : Math.cos(yaw);
-                double maxGroundAhead = sampleGroundAhead(task.missionLevel, vehicle.m_20182_(), dirX, dirZ, 160, 12);
+                Vec3 velocity = vehicle.getDeltaMovement();
+                double horizontalSpeed = Math.hypot(velocity.x, velocity.z);
+                double yaw = Math.toRadians(vehicle.getYRot());
+                double dirX = horizontalSpeed > 0.1 ? velocity.x / horizontalSpeed : -Math.sin(yaw);
+                double dirZ = horizontalSpeed > 0.1 ? velocity.z / horizontalSpeed : Math.cos(yaw);
+                double maxGroundAhead = sampleGroundAhead(task.missionLevel, vehicle.position(), dirX, dirZ, 160, 12);
                 double ty = Math.max(ap.holdAltitude + 44.0, maxGroundAhead + 35.0);
                 if (task.isUnmannedCas) {
                     CasFlightDirector.fly(vehicle, task, new Vec3(tx, ty, tz), 1.95, 16);
@@ -1728,7 +1728,7 @@ public class AutoLandController {
             // MAYDAY emergency aircraft drops immediately to Ring 0 ahead of normal waiting rings!
             int ringLayer = mayday ? 0 : computeRingLayer(task);
             boolean hasRet = rapidExitAlong(task.airport, ap) > 0;
-            long worldTick = task.missionLevel != null ? task.missionLevel.m_46467_() : task.tickCounter;
+            long worldTick = task.missionLevel != null ? task.missionLevel.getGameTime() : task.tickCounter;
             boolean pushReady = mayday || tower.canPushNextRecovery(worldTick, hasRet, RunwayTower.isExtremeMode());
             ApproachStack.RingGeometry ring = ApproachStack.buildRing(ap, hasRet, RunwayTower.isExtremeMode(), ringLayer);
             double holdAltOffset = task.airport.topology().holdAltOffset(ap.id);
@@ -1741,8 +1741,8 @@ public class AutoLandController {
             // marshal timer cannot leave a stale landing lock while it circles again.
             if (mayday && clearedForRecovery && along >= ring.startAlong() - 120.0 && along <= -120.0
                     && Math.abs(cross) < 45.0 && Math.abs(headingErr) < 35.0) {
-                Vec3 curV = vehicle.m_20184_();
-                double speedBps = Math.max(20.0, Math.hypot(curV.f_82479_, curV.f_82481_) * 20.0);
+                Vec3 curV = vehicle.getDeltaMovement();
+                double speedBps = Math.max(20.0, Math.hypot(curV.x, curV.z) * 20.0);
                 double etaSec = Math.max(0.0, -along) / speedBps;
                 if (etaSec <= RunwayTower.LANDING_HOLD_WINDOW_SEC + 3.0 || -along <= 920.0) {
                     tower.updateLandingApproach(task.vehicleId, etaSec, false, false, 0.0, mayday);
@@ -1755,23 +1755,23 @@ public class AutoLandController {
             if (clearedForRecovery && pushReady && isEligibleOnFinal
                     && along >= ring.startAlong() - 30.0 && along <= -175.0
                     && Math.abs(cross) < 38.0 && Math.abs(headingErr) < 28.0
-                    && (!task.isUnmannedCas || vehicle.m_20186_() <= ap.holdAltitude + holdAltOffset + 26.0)
+                    && (!task.isUnmannedCas || vehicle.getY() <= ap.holdAltitude + holdAltOffset + 26.0)
                     && canEnterGlideslopeStream(task, along)) {
                 tower.markRecoveryPushed(worldTick);
                 task.phase = PHASE_GLIDESLOPE;
                 task.landingGoAroundChecked = false;
                 task.glideEntryAlong = Math.min(-260.0, along);
-                Vec3 curV = vehicle.m_20184_();
-                task.glideHSpeed = Math.hypot(curV.f_82479_, curV.f_82481_);
-                task.glideEntrySpeed = Mth.m_14008_(task.glideHSpeed, 1.05, 1.85);
-                task.glideEntryAlt = Math.max(ap.touchdownY + 25.0, vehicle.m_20186_());
+                Vec3 curV = vehicle.getDeltaMovement();
+                task.glideHSpeed = Math.hypot(curV.x, curV.z);
+                task.glideEntrySpeed = Mth.clamp(task.glideHSpeed, 1.05, 1.85);
+                task.glideEntryAlt = Math.max(ap.touchdownY + 25.0, vehicle.getY());
                 double etaSec = Math.max(0.0, -along) / Math.max(20.0, task.glideEntrySpeed * 20.0);
                 if (mayday || !tower.hasOtherLandingPriority(task.vehicleId)) {
                     tower.updateLandingApproach(task.vehicleId, etaSec, false, false, 0.0, mayday);
                 }
                 vehicle.setGearUp(false);
                 if (driver != null) {
-                    driver.m_5661_(Component.m_237113_(mayday
+                    driver.displayClientMessage(Component.literal(mayday
                             ? "§c[MAYDAY 紧急迫降] 塔台已清空跑道，优先切入五边下滑道！"
                             : "§b[自动降落] 已切入长五边缓下滑道，自动放下起落架..."), true);
                 }
@@ -1803,12 +1803,12 @@ public class AutoLandController {
 
             double tx = ap.touchdownX + targetAlong * fwdX + targetCross * sideX;
             double tz = ap.touchdownZ + targetAlong * fwdZ + targetCross * sideZ;
-            Vec3 velocity = vehicle.m_20184_();
-            double horizontalSpeed = Math.hypot(velocity.f_82479_, velocity.f_82481_);
-            double yaw = Math.toRadians(vehicle.m_146908_());
-            double dirX = horizontalSpeed > 0.1 ? velocity.f_82479_ / horizontalSpeed : -Math.sin(yaw);
-            double dirZ = horizontalSpeed > 0.1 ? velocity.f_82481_ / horizontalSpeed : Math.cos(yaw);
-            double maxGroundAhead = sampleGroundAhead(task.missionLevel, vehicle.m_20182_(), dirX, dirZ, 160, 12);
+            Vec3 velocity = vehicle.getDeltaMovement();
+            double horizontalSpeed = Math.hypot(velocity.x, velocity.z);
+            double yaw = Math.toRadians(vehicle.getYRot());
+            double dirX = horizontalSpeed > 0.1 ? velocity.x / horizontalSpeed : -Math.sin(yaw);
+            double dirZ = horizontalSpeed > 0.1 ? velocity.z / horizontalSpeed : Math.cos(yaw);
+            double maxGroundAhead = sampleGroundAhead(task.missionLevel, vehicle.position(), dirX, dirZ, 160, 12);
             double terrainFloor = maxGroundAhead + 28.0;
             double ty = Math.max(ringAlt, terrainFloor);
 
@@ -1858,12 +1858,12 @@ public class AutoLandController {
 
         double tx = ap.touchdownX + targetAlong * fwdX + targetCross * sideX;
         double tz = ap.touchdownZ + targetAlong * fwdZ + targetCross * sideZ;
-        Vec3 velocity = vehicle.m_20184_();
-        double horizontalSpeed = Math.hypot(velocity.f_82479_, velocity.f_82481_);
-        double yaw = Math.toRadians(vehicle.m_146908_());
-        double dirX = horizontalSpeed > 0.1 ? velocity.f_82479_ / horizontalSpeed : -Math.sin(yaw);
-        double dirZ = horizontalSpeed > 0.1 ? velocity.f_82481_ / horizontalSpeed : Math.cos(yaw);
-        double maxGroundAhead = sampleGroundAhead(task.missionLevel, vehicle.m_20182_(), dirX, dirZ, 160, 12);
+        Vec3 velocity = vehicle.getDeltaMovement();
+        double horizontalSpeed = Math.hypot(velocity.x, velocity.z);
+        double yaw = Math.toRadians(vehicle.getYRot());
+        double dirX = horizontalSpeed > 0.1 ? velocity.x / horizontalSpeed : -Math.sin(yaw);
+        double dirZ = horizontalSpeed > 0.1 ? velocity.z / horizontalSpeed : Math.cos(yaw);
+        double maxGroundAhead = sampleGroundAhead(task.missionLevel, vehicle.position(), dirX, dirZ, 160, 12);
         double terrainFloor = maxGroundAhead + 28.0;
         boolean transit = distToTrack > 180.0 || (task.isUnmannedCas && distToTrack > 160.0);
         double ty = transit ? Math.max(ap.holdAltitude + 45.0, maxGroundAhead + 35.0) : ap.holdAltitude;
@@ -1877,27 +1877,27 @@ public class AutoLandController {
             desiredPower = 1.45f;
         }
         // Keep the authoritative flight director during transit and the descent into the circuit.
-        if (task.isUnmannedCas && (distToTrack > 120.0 || vehicle.m_20186_() > ap.holdAltitude + 8.0)) {
+        if (task.isUnmannedCas && (distToTrack > 120.0 || vehicle.getY() > ap.holdAltitude + 8.0)) {
             double speed = distToTrack > 160.0 ? 1.8 : 1.65;
             CasFlightDirector.fly(vehicle, task, new Vec3(tx, ty, tz), speed, 16);
         } else {
             steerAircraftToPoint(vehicle, tx, ty, tz, desiredPower, aligned);
         }
         if (terrainGuard && task.missionLevel != null) {
-            Vec3 next = vehicle.m_20184_();
-            double vy = next.f_82480_;
-            if (vehicle.m_20186_() < terrainFloor) {
-                vy = Math.max(vy, terrainClimbRate(terrainFloor - vehicle.m_20186_()));
-                vehicle.m_146926_(Math.min(vehicle.m_146909_(), -14.0f));
+            Vec3 next = vehicle.getDeltaMovement();
+            double vy = next.y;
+            if (vehicle.getY() < terrainFloor) {
+                vy = Math.max(vy, terrainClimbRate(terrainFloor - vehicle.getY()));
+                vehicle.setXRot(Math.min(vehicle.getXRot(), -14.0f));
                 vehicle.setPower(Math.max(vehicle.getPower(), 1.45f));
             }
             // fly() already checks the same swept bounds when it owns the velocity.
             if (task.pendingPostVel == null) {
-                vy = terrainSafeVertical(vehicle, task.missionLevel, next.f_82479_, vy, next.f_82481_);
+                vy = terrainSafeVertical(vehicle, task.missionLevel, next.x, vy, next.z);
             }
-            if (vy > next.f_82480_) {
-                task.pendingPostVel = new Vec3(next.f_82479_, vy, next.f_82481_);
-                vehicle.m_20256_(task.pendingPostVel);
+            if (vy > next.y) {
+                task.pendingPostVel = new Vec3(next.x, vy, next.z);
+                vehicle.setDeltaMovement(task.pendingPostVel);
             }
         }
     }
@@ -1910,10 +1910,10 @@ public class AutoLandController {
         for (int look = 0; look <= lookDistance; look += 8) {
             for (int wing = -2; wing <= 2; wing++) {
                 double side = halfWidth * wing * 0.5;
-                int x = (int) Math.floor(from.f_82479_ + dirX * look - dirZ * side);
-                int z = (int) Math.floor(from.f_82481_ + dirZ * look + dirX * side);
+                int x = (int) Math.floor(from.x + dirX * look - dirZ * side);
+                int z = (int) Math.floor(from.z + dirZ * look + dirX * side);
                 if (ChunkForceLoadManager.loaded(level,x,z)) {
-                    ground = Math.max(ground, level.m_6924_(Heightmap.Types.MOTION_BLOCKING, x, z));
+                    ground = Math.max(ground, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
                 }
             }
         }
@@ -1921,22 +1921,22 @@ public class AutoLandController {
     }
 
     static double terrainClimbRate(double deficit) {
-        return Mth.m_14008_(deficit * 0.09, 0.65, 2.0);
+        return Mth.clamp(deficit * 0.09, 0.65, 2.0);
     }
 
     /** Last-resort clearance across the swept aircraft bounds for the very next tick. */
     static double terrainSafeVertical(VehicleEntity vehicle, ServerLevel level, double vx, double vy, double vz) {
         if (level == null) return vy;
-        AABB bounds = vehicle.m_20191_();
-        int minX = (int) Math.floor(bounds.f_82288_ + Math.min(0, vx));
-        int maxX = (int) Math.floor(bounds.f_82291_ + Math.max(0, vx));
-        int minZ = (int) Math.floor(bounds.f_82290_ + Math.min(0, vz));
-        int maxZ = (int) Math.floor(bounds.f_82293_ + Math.max(0, vz));
+        AABB bounds = vehicle.getBoundingBox();
+        int minX = (int) Math.floor(bounds.minX + Math.min(0, vx));
+        int maxX = (int) Math.floor(bounds.maxX + Math.max(0, vx));
+        int minZ = (int) Math.floor(bounds.minZ + Math.min(0, vz));
+        int maxZ = (int) Math.floor(bounds.maxZ + Math.max(0, vz));
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
                 if (ChunkForceLoadManager.loaded(level,x,z)) {
-                    double floor = level.m_6924_(Heightmap.Types.MOTION_BLOCKING, x, z) + 2.0;
-                    vy = Math.max(vy, floor - bounds.f_82289_);
+                    double floor = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) + 2.0;
+                    vy = Math.max(vy, floor - bounds.minY);
                 }
             }
         }
@@ -1969,36 +1969,36 @@ public class AutoLandController {
                 task.phase = PHASE_TURNING;
                 vehicle.setGearUp(true);
                 if (driver != null) {
-                    driver.m_5661_(Component.m_237113_("§e[塔台复飞] 跑道未净空，执行 GO_AROUND 复飞一圈！"), true);
+                    driver.displayClientMessage(Component.literal("§e[塔台复飞] 跑道未净空，执行 GO_AROUND 复飞一圈！"), true);
                 }
                 return;
             }
         }
 
-        boolean touchedRunway = (along >= -15.0 && (vehicle.m_20096_() || altAbove <= 1.6))
+        boolean touchedRunway = (along >= -15.0 && (vehicle.onGround() || altAbove <= 1.6))
                 || (along >= 0.0 && altAbove <= 2.4);
         if (touchedRunway) {
             double distFromEntry = Math.max(0.0, tower.geometry().end(tower.geometry().landingEntryEnd())
-                    .progressFromThreshold(vehicle.m_20185_(), vehicle.m_20189_()));
+                    .progressFromThreshold(vehicle.getX(), vehicle.getZ()));
             tower.updateLandingApproach(task.vehicleId, 0.0, true, true, distFromEntry, mayday);
             task.phase = PHASE_ROLLOUT;
-            Vec3 v = vehicle.m_20184_();
+            Vec3 v = vehicle.getDeltaMovement();
             // SBW may already have applied ground friction on this tick; retain the last commanded airspeed.
-            double entryH = task.glideHSpeed > 0 ? task.glideHSpeed : Math.hypot(v.f_82479_, v.f_82481_);
+            double entryH = task.glideHSpeed > 0 ? task.glideHSpeed : Math.hypot(v.x, v.z);
             task.rolloutSpeed = Math.max(0.35, entryH);
             double rapidExit = task.hangar != null ? rapidExitAlong(task.airport, ap) : -1.0;
             if (rapidExit > 0 && along < rapidExit - 25.0) {
                 // Decelerate smoothly to taxi speed (0.32) right before the 45-deg obtuse rapid exit!
                 double distToExit = Math.max(45.0, rapidExit - 8.0 - along);
                 double v2Diff = Math.max(0.05, task.rolloutSpeed * task.rolloutSpeed - 0.32 * 0.32);
-                task.rolloutDecel = Mth.m_14008_(v2Diff / (2.0 * distToExit), 0.0020, 0.018);
+                task.rolloutDecel = Mth.clamp(v2Diff / (2.0 * distToExit), 0.0020, 0.018);
             } else {
                 // Constant uniform deceleration formula (交接17 Section IV.C): 0% overrun on short 185m runways!
                 double remainingRunway = Math.max(40.0, ap.runwayLength - Math.max(0.0, along));
                 task.rolloutDecel = RunwayTower.computeLandingBrakeDecel(task.rolloutSpeed, 0.32, remainingRunway);
             }
             if (driver != null) {
-                driver.m_5661_(Component.m_237113_("§f[自动降落] 主轮接地！平稳滑行减速中..."), true);
+                driver.displayClientMessage(Component.literal("§f[自动降落] 主轮接地！平稳滑行减速中..."), true);
             }
             runRollout(vehicle, task, driver, along, cross, fwdX, fwdZ);
             return;
@@ -2008,14 +2008,14 @@ public class AutoLandController {
             tower.clearLanding(task.vehicleId);
             task.phase = PHASE_TURNING;
             if (driver != null) {
-                driver.m_5661_(Component.m_237113_("§e[自动降落] 高度偏高，自动复飞重新切入五边..."), true);
+                driver.displayClientMessage(Component.literal("§e[自动降落] 高度偏高，自动复飞重新切入五边..."), true);
             }
             return;
         }
 
         double totalDist = Math.max(240.0, 10.0 - task.glideEntryAlong);
         double remainingDist = Math.max(0.0, 10.0 - along);
-        double frac = Mth.m_14008_(remainingDist / totalDist, 0.0, 1.0);
+        double frac = Mth.clamp(remainingDist / totalDist, 0.0, 1.0);
 
         double entryAltAbove = Math.max(20.0, task.glideEntryAlt - ap.touchdownY);
         double targetAltAbove = entryAltAbove * Math.pow(frac, 0.94);
@@ -2024,56 +2024,56 @@ public class AutoLandController {
         }
         double targetY = ap.touchdownY + targetAltAbove;
 
-        double lookAhead = Mth.m_14008_(Math.max(55.0, remainingDist * 0.25), 55.0, 110.0);
+        double lookAhead = Mth.clamp(Math.max(55.0, remainingDist * 0.25), 55.0, 110.0);
         double aimAlong = along + lookAhead;
         double tx = ap.touchdownX + aimAlong * fwdX;
         double tz = ap.touchdownZ + aimAlong * fwdZ;
 
-        double vxToTarget = tx - vehicle.m_20185_();
-        double vzToTarget = tz - vehicle.m_20189_();
+        double vxToTarget = tx - vehicle.getX();
+        double vzToTarget = tz - vehicle.getZ();
         float desiredYaw = (float) Math.toDegrees(Math.atan2(-vxToTarget, vzToTarget));
-        float yawErr = Mth.m_14177_(desiredYaw - vehicle.m_146908_());
+        float yawErr = Mth.wrapDegrees(desiredYaw - vehicle.getYRot());
 
-        vehicle.setMouseMoveSpeedX(Mth.m_14036_(yawErr * 0.7f, -9f, 9f));
-        vehicle.m_146922_(vehicle.m_146908_() + Mth.m_14036_(yawErr * 0.12f, -2.0f, 2.0f));
-        vehicle.setRoll(Mth.m_14179_(0.20f, vehicle.getRoll(), 0f));
+        vehicle.setMouseMoveSpeedX(Mth.clamp(yawErr * 0.7f, -9f, 9f));
+        vehicle.setYRot(vehicle.getYRot() + Mth.clamp(yawErr * 0.12f, -2.0f, 2.0f));
+        vehicle.setRoll(Mth.lerp(0.20f, vehicle.getRoll(), 0f));
         vehicle.setDeltaRot(vehicle.getDeltaRot() * 0.75f);
 
-        double altErr = targetY - vehicle.m_20186_();
+        double altErr = targetY - vehicle.getY();
         float targetPitch;
         if (altAbove < 6.5 && along > -65.0) {
             targetPitch = -2.5f;
         } else {
-            targetPitch = Mth.m_14036_((float) (-altErr * 0.40 + 2.5), -5.0f, 7.5f);
+            targetPitch = Mth.clamp((float) (-altErr * 0.40 + 2.5), -5.0f, 7.5f);
         }
-        vehicle.m_146926_(Mth.m_14179_(0.08f, vehicle.m_146909_(), targetPitch));
-        vehicle.setMouseMoveSpeedY(Mth.m_14036_((float) (-altErr * 0.025), -0.6f, 0.6f));
+        vehicle.setXRot(Mth.lerp(0.08f, vehicle.getXRot(), targetPitch));
+        vehicle.setMouseMoveSpeedY(Mth.clamp((float) (-altErr * 0.025), -0.6f, 0.6f));
 
         float targetPower = (float) (0.24 + 0.60 * frac);
-        vehicle.setPower(Mth.m_14179_(0.03f, vehicle.getPower(), targetPower));
+        vehicle.setPower(Mth.lerp(0.03f, vehicle.getPower(), targetPower));
 
         double touchdownSpeed = 1.05;
         double targetHSpeed = touchdownSpeed + (task.glideEntrySpeed - touchdownSpeed) * frac;
 
         // Feed forward the descent rate needed to follow the same path at the higher approach speed.
         double pathVy = -entryAltAbove * 0.94 * targetHSpeed / totalDist;
-        double targetVy = Mth.m_14008_(altErr * 0.08 + pathVy, -0.35, 0.12);
+        double targetVy = Mth.clamp(altErr * 0.08 + pathVy, -0.35, 0.12);
         if (altAbove < 5.5 && along > -55.0) {
-            targetVy = Mth.m_14008_(targetVy, -0.075, 0.01);
+            targetVy = Mth.clamp(targetVy, -0.075, 0.01);
         }
 
         double rad = Math.toRadians(desiredYaw);
         double wantVx = -Math.sin(rad) * targetHSpeed;
         double wantVz = Math.cos(rad) * targetHSpeed;
 
-        Vec3 curVel = vehicle.m_20184_();
+        Vec3 curVel = vehicle.getDeltaMovement();
         double blend = 0.045;
-        double newVx = curVel.f_82479_ + (wantVx - curVel.f_82479_) * blend;
-        double newVy = curVel.f_82480_ + (targetVy - curVel.f_82480_) * 0.14;
-        double newVz = curVel.f_82481_ + (wantVz - curVel.f_82481_) * blend;
+        double newVx = curVel.x + (wantVx - curVel.x) * blend;
+        double newVy = curVel.y + (targetVy - curVel.y) * 0.14;
+        double newVz = curVel.z + (wantVz - curVel.z) * blend;
         Vec3 nextVel = new Vec3(newVx, newVy, newVz);
         task.glideHSpeed = Math.hypot(newVx, newVz);
-        vehicle.m_20256_(nextVel);
+        vehicle.setDeltaMovement(nextVel);
         task.pendingPostVel = nextVel;
     }
 
@@ -2082,7 +2082,7 @@ public class AutoLandController {
         AirportConfig.Airport.Runway ap = task.activeRunway;
         RunwayTower tower = towerFor(task);
         double distFromEntry = Math.max(0.0, tower.geometry().end(tower.geometry().landingEntryEnd())
-                .progressFromThreshold(vehicle.m_20185_(), vehicle.m_20189_()));
+                .progressFromThreshold(vehicle.getX(), vehicle.getZ()));
         tower.updateLandingApproach(task.vehicleId, 0.0, true, true, distFromEntry, isMaydayAircraft(vehicle, task));
 
         vehicle.setPower(0f);
@@ -2091,13 +2091,13 @@ public class AutoLandController {
         vehicle.setMouseMoveSpeedX(0f);
         vehicle.setMouseMoveSpeedY(0f);
         vehicle.setDeltaRot(0f);
-        vehicle.setRoll(Mth.m_14179_(0.25f, vehicle.getRoll(), 0f));
+        vehicle.setRoll(Mth.lerp(0.25f, vehicle.getRoll(), 0f));
         float rolloutPitch = task.rolloutSpeed > 0.65 ? -5.0f : 0.0f;
-        vehicle.m_146926_(Mth.m_14179_(0.18f, vehicle.m_146909_(), rolloutPitch));
+        vehicle.setXRot(Mth.lerp(0.18f, vehicle.getXRot(), rolloutPitch));
 
-        float yawErr = Mth.m_14177_(ap.headingYaw - vehicle.m_146908_());
-        float nextRollYaw = vehicle.m_146908_() + Mth.m_14036_(yawErr * 0.22f, -2.5f, 2.5f);
-        vehicle.m_146922_(nextRollYaw);
+        float yawErr = Mth.wrapDegrees(ap.headingYaw - vehicle.getYRot());
+        float nextRollYaw = vehicle.getYRot() + Mth.clamp(yawErr * 0.22f, -2.5f, 2.5f);
+        vehicle.setYRot(nextRollYaw);
         vehicle.setServerYaw(nextRollYaw);
 
         // Nominal braking is calculated from the actual touchdown point and speed.
@@ -2113,7 +2113,7 @@ public class AutoLandController {
             buildTaxiToHangarPath(vehicle, task);
             task.phase = PHASE_TAXI_TO_HANGAR;
             if (driver != null) {
-                driver.m_5661_(Component.m_237113_("§6[快速脱离] 减速到位，顺滑切入 45° 快速脱离道滑回 " + task.hangar.id + "..."), true);
+                driver.displayClientMessage(Component.literal("§6[快速脱离] 减速到位，顺滑切入 45° 快速脱离道滑回 " + task.hangar.id + "..."), true);
             }
             return;
         }
@@ -2121,7 +2121,7 @@ public class AutoLandController {
         if (task.rolloutSpeed < 0.02 || along > ap.runwayLength * 0.90) {
             Vec3 zero = new Vec3(0.0, -0.04, 0.0);
             vehicle.setPower(0f);
-            vehicle.m_20256_(zero);
+            vehicle.setDeltaMovement(zero);
             task.pendingPostVel = zero;
             task.forceZeroPowerPost = true;
 
@@ -2130,12 +2130,12 @@ public class AutoLandController {
                 buildTaxiToHangarPath(vehicle, task);
                 task.phase = PHASE_TAXI_TO_HANGAR;
                 if (driver != null) {
-                    driver.m_5661_(Component.m_237113_("§6[自动滑行] 跑道刹停完成！正在自动滑回机库 " + task.hangar.id + "..."), true);
+                    driver.displayClientMessage(Component.literal("§6[自动滑行] 跑道刹停完成！正在自动滑回机库 " + task.hangar.id + "..."), true);
                 }
             } else {
                 stop(vehicle, driver, true);
                 if (driver != null) {
-                    driver.m_5661_(Component.m_237113_("§a[自动降落] ✅ 已稳稳停靠于 " + task.airport.name), true);
+                    driver.displayClientMessage(Component.literal("§a[自动降落] ✅ 已稳稳停靠于 " + task.airport.name), true);
                 }
             }
             return;
@@ -2144,13 +2144,13 @@ public class AutoLandController {
         double vx = fwdX * task.rolloutSpeed;
         double vz = fwdZ * task.rolloutSpeed;
         if (Math.abs(cross) > 0.4) {
-            double corr = Mth.m_14008_(-cross * 0.018, -0.06, 0.06);
+            double corr = Mth.clamp(-cross * 0.018, -0.06, 0.06);
             vx += ap.sideX() * corr;
             vz += ap.sideZ() * corr;
         }
-        double vy = Math.min(vehicle.m_20184_().f_82480_, -0.04);
+        double vy = Math.min(vehicle.getDeltaMovement().y, -0.04);
         Vec3 nextVel = new Vec3(vx, vy, vz);
-        vehicle.m_20256_(nextVel);
+        vehicle.setDeltaMovement(nextVel);
         task.pendingPostVel = nextVel;
         task.forceZeroPowerPost = true;
     }
@@ -2163,7 +2163,7 @@ public class AutoLandController {
             tower.clearLanding(task.vehicleId);
         } else if (tower.activeLanding() != null && tower.activeLanding().aircraftId == task.vehicleId) {
             double distFromEntry = Math.max(0.0, tower.geometry().end(tower.geometry().landingEntryEnd())
-                    .progressFromThreshold(vehicle.m_20185_(), vehicle.m_20189_()));
+                    .progressFromThreshold(vehicle.getX(), vehicle.getZ()));
             // Mark vacating=true so trailing aircraft on short final don't trigger a false GO_AROUND
             // when we are already >= 130m down-runway and turning onto the exit taxiway!
             tower.updateLandingApproach(task.vehicleId, 0.0, true, true, distFromEntry,
@@ -2178,7 +2178,7 @@ public class AutoLandController {
                 String msg = isOpenApronStand(task.hangar)
                         ? "§d[机位停泊] 抵达 " + task.hangar.id + "，正在顺滑对中停稳..."
                         : "§d[机库停泊] 抵达 " + task.hangar.id + " 门口，正在调头机头朝外并精确对中倒车入库...";
-                driver.m_5661_(Component.m_237113_(msg), true);
+                driver.displayClientMessage(Component.literal(msg), true);
             }
             return;
         }
@@ -2199,7 +2199,7 @@ public class AutoLandController {
         }
 
         if (task.groundTraffic != null && !task.taxiPath.isEmpty()) {
-            var position = new TaxiwayGraph.Point(vehicle.m_20185_(), vehicle.m_20189_());
+            var position = new TaxiwayGraph.Point(vehicle.getX(), vehicle.getZ());
             if (position.distance(taxiPoint(task, task.taxiPath.size() - 1)) > AirportTopology.GroundTraffic.JUNCTION_RADIUS)
                 releaseGroundTraffic(task);
         }
@@ -2208,24 +2208,24 @@ public class AutoLandController {
         vehicle.setMouseMoveSpeedX(0f);
         vehicle.setMouseMoveSpeedY(0f);
         vehicle.setDeltaRot(0f);
-        vehicle.setRoll(Mth.m_14179_(0.3f, vehicle.getRoll(), 0f));
-        vehicle.m_146926_(Mth.m_14179_(0.3f, vehicle.m_146909_(), 0f));
+        vehicle.setRoll(Mth.lerp(0.3f, vehicle.getRoll(), 0f));
+        vehicle.setXRot(Mth.lerp(0.3f, vehicle.getXRot(), 0f));
         vehicle.setPower(0.04f);
 
         // Step 1: Turn nose cleanly to face OUT of the hangar (exitYaw) while nudging X onto yellow centerline
-        float yawErr = Mth.m_14177_(h.exitYaw - vehicle.m_146908_());
-        float alignedYaw = vehicle.m_146908_() + Mth.m_14036_(yawErr * 0.25f, -4.5f, 4.5f);
-        vehicle.m_146922_(alignedYaw);
+        float yawErr = Mth.wrapDegrees(h.exitYaw - vehicle.getYRot());
+        float alignedYaw = vehicle.getYRot() + Mth.clamp(yawErr * 0.25f, -4.5f, 4.5f);
+        vehicle.setYRot(alignedYaw);
         vehicle.setServerYaw(alignedYaw);
 
-        double dx = h.parkX - vehicle.m_20185_();
-        double dz = h.parkZ - vehicle.m_20189_();
+        double dx = h.parkX - vehicle.getX();
+        double dz = h.parkZ - vehicle.getZ();
 
         boolean openApron = isOpenApronStand(h);
         if (!openApron && Math.abs(yawErr) > 2.5f) {
-            double nudgeX = Mth.m_14008_(dx * 0.12, -0.08, 0.08);
+            double nudgeX = Mth.clamp(dx * 0.12, -0.08, 0.08);
             Vec3 hold = new Vec3(nudgeX, -0.04, 0.0);
-            vehicle.m_20256_(hold);
+            vehicle.setDeltaMovement(hold);
             task.pendingPostVel = hold;
             task.forceZeroPowerPost = true;
             return;
@@ -2236,39 +2236,39 @@ public class AutoLandController {
                 ? (Math.hypot(dx, dz) < 1.5 && Math.abs(yawErr) < 6.0f)
                 : (Math.abs(dz) < 0.35 && Math.abs(dx) < 0.15);
         if (parked) {
-            float finalYaw = vehicle.m_146908_() + Mth.m_14177_(h.exitYaw - vehicle.m_146908_());
-            vehicle.m_146922_(finalYaw);
-            vehicle.f_19859_ = finalYaw;
+            float finalYaw = vehicle.getYRot() + Mth.wrapDegrees(h.exitYaw - vehicle.getYRot());
+            vehicle.setYRot(finalYaw);
+            vehicle.yRotO = finalYaw;
             vehicle.setServerYaw(finalYaw);
             Vec3 zero = new Vec3(0.0, 0.0, 0.0);
             vehicle.setPower(0f);
-            vehicle.m_20256_(zero);
+            vehicle.setDeltaMovement(zero);
             task.pendingPostVel = zero;
             task.forceZeroPowerPost = true;
             boolean wasCas = task.isUnmannedCas;
             boolean wasAirdrop = task.mode == MODE_AIRDROP_SORTIE;
-            int vid = vehicle.m_19879_();
+            int vid = vehicle.getId();
             ServerPlayer commander = wasAirdrop ? AirdropSortieManager.getCommander(vid)
                     : (wasCas ? CasMissionManager.getCommander(vid) : null);
             stop(vehicle, driver, true);
             if (wasAirdrop) {
                 AirdropSortieManager.cleanupPilot(vid, "Airdrop RTB Complete");
                 if (commander != null) {
-                    commander.m_5661_(Component.m_237113_("§a[C-130空投] ✅ 运输机已安全返航并停泊回 " + h.id + "，待命下一次空投！"), false);
+                    commander.displayClientMessage(Component.literal("§a[C-130空投] ✅ 运输机已安全返航并停泊回 " + h.id + "，待命下一次空投！"), false);
                 }
             } else if (wasCas) {
                 CasMissionManager.cleanupPilot(vid, "CAS RTB Complete");
                 if (commander != null) {
-                    commander.m_5661_(Component.m_237113_("§a[CAS 空中支援] ✅ 战机已安全返航并精准倒车入库 " + h.id + "，假人飞行员已撤离！"), false);
+                    commander.displayClientMessage(Component.literal("§a[CAS 空中支援] ✅ 战机已安全返航并精准倒车入库 " + h.id + "，假人飞行员已撤离！"), false);
                 }
             } else if (driver != null) {
-                driver.m_5661_(Component.m_237113_("§a[机库停泊] ✅ 已精准居中倒车入库 " + h.id + "（机头朝外待命）"), true);
+                driver.displayClientMessage(Component.literal("§a[机库停泊] ✅ 已精准居中倒车入库 " + h.id + "（机头朝外待命）"), true);
             }
             return;
         }
 
-        double vx = Mth.m_14008_(dx * 0.22, -0.10, 0.10);
-        double vz = Mth.m_14008_(dz * 0.08, -0.18, 0.18);
+        double vx = Mth.clamp(dx * 0.22, -0.10, 0.10);
+        double vz = Mth.clamp(dz * 0.08, -0.18, 0.18);
         if (Math.abs(dz) > 0.5 && Math.abs(vz) < 0.06) {
             vz = Math.signum(dz) * 0.06;
         }
@@ -2276,7 +2276,7 @@ public class AutoLandController {
                 dz / Math.max(0.01, Math.hypot(dx, dz)));
         vx *= radarScale; vz *= radarScale;
         Vec3 backVel = new Vec3(vx, -0.04, vz);
-        vehicle.m_20256_(backVel);
+        vehicle.setDeltaMovement(backVel);
         task.pendingPostVel = backVel;
         task.forceZeroPowerPost = true;
     }
@@ -2293,7 +2293,7 @@ public class AutoLandController {
             boolean isLast = (task.taxiStep == task.taxiPath.size() - 1);
             // Hold short right at the runway edge (~17m from centerline) until the tower clears entry
             double holdDist = task.heavyRunwayRequired ? 21.0 : 17.0;
-            double distToEnd = Math.hypot(vehicle.m_20185_() - wp[0], vehicle.m_20189_() - wp[1]);
+            double distToEnd = Math.hypot(vehicle.getX() - wp[0], vehicle.getZ() - wp[1]);
             if (isLast && task.runwayEntryReserved && distToEnd <= holdDist) task.runwayEntryCrossed = true;
             if (isLast && !task.runwayEntryReserved) {
                 if (distToEnd <= holdDist + 2.0) {
@@ -2307,7 +2307,7 @@ public class AutoLandController {
                         vehicle.setGearUp(false);
                         vehicle.setPower(0f);
                         Vec3 hold = new Vec3(0.0, -0.04, 0.0);
-                        vehicle.m_20256_(hold);
+                        vehicle.setDeltaMovement(hold);
                         task.pendingPostVel = hold;
                         task.forceZeroPowerPost = true;
                         return;
@@ -2327,8 +2327,8 @@ public class AutoLandController {
 
         if (!task.runwayEntryReserved) {
             double yaw = Math.toRadians(departureYaw(task));
-            if (!clearRunwayEntryPath(vehicle, task, vehicle.m_20185_() - Math.sin(yaw),
-                    vehicle.m_20189_() + Math.cos(yaw))) {
+            if (!clearRunwayEntryPath(vehicle, task, vehicle.getX() - Math.sin(yaw),
+                    vehicle.getZ() + Math.cos(yaw))) {
                 holdGround(vehicle, task);
                 return;
             }
@@ -2349,22 +2349,22 @@ public class AutoLandController {
         vehicle.setDeltaRot(0f);
         vehicle.setLeftInputDown(false);
         vehicle.setRightInputDown(false);
-        vehicle.setRoll(Mth.m_14179_(0.3f, vehicle.getRoll(), 0f));
-        vehicle.m_146926_(Mth.m_14179_(0.3f, vehicle.m_146909_(), 0f));
+        vehicle.setRoll(Mth.lerp(0.3f, vehicle.getRoll(), 0f));
+        vehicle.setXRot(Mth.lerp(0.3f, vehicle.getXRot(), 0f));
 
         float depYaw = departureYaw(task);
         double tFwdX = -Math.sin(Math.toRadians(depYaw));
         double tFwdZ = Math.cos(Math.toRadians(depYaw));
         double crossTakeoff = takeoffCrossTrack(vehicle, task, tFwdX, tFwdZ);
-        double correction = Mth.m_14008_(-crossTakeoff * 0.3, -0.18, 0.18);
+        double correction = Mth.clamp(-crossTakeoff * 0.3, -0.18, 0.18);
         Vec3 hold = new Vec3(-tFwdZ * correction, -0.04, tFwdX * correction);
-        vehicle.m_20256_(hold);
+        vehicle.setDeltaMovement(hold);
         task.pendingPostVel = hold;
         task.forceZeroPowerPost = true;
 
-        float yawErr = Mth.m_14177_(depYaw - vehicle.m_146908_());
-        float nextYaw = vehicle.m_146908_() + Mth.m_14036_(yawErr * 0.25f, -4.5f, 4.5f);
-        vehicle.m_146922_(nextYaw);
+        float yawErr = Mth.wrapDegrees(depYaw - vehicle.getYRot());
+        float nextYaw = vehicle.getYRot() + Mth.clamp(yawErr * 0.25f, -4.5f, 4.5f);
+        vehicle.setYRot(nextYaw);
         vehicle.setServerYaw(nextYaw);
 
         if (Math.abs(yawErr) > 0.8f || Math.abs(crossTakeoff) > 0.25) {
@@ -2392,7 +2392,7 @@ public class AutoLandController {
         task.takeoffSpeed = startSpeed;
         task.takeoffVr = vr;
         task.takeoffTargetRollDist = targetRollDist;
-        task.takeoffAccel = Mth.m_14008_((vr * vr - startSpeed * startSpeed) / (2.0 * targetRollDist), 0.0035, 0.011);
+        task.takeoffAccel = Mth.clamp((vr * vr - startSpeed * startSpeed) / (2.0 * targetRollDist), 0.0035, 0.011);
         task.takeoffLiftoffVy = 0.0;
         task.takeoffAlignHoldTicks = 0;
         task.runwayEntryReserved = false;
@@ -2401,7 +2401,7 @@ public class AutoLandController {
         tower.beginTakeoffRoll(task.vehicleId, task.departureEnd, targetRollDist, task.heavyRunwayRequired);
         task.phase = PHASE_TAKEOFF_ROLL;
         if (driver != null) {
-            driver.m_5661_(Component.m_237113_("§e[自动起飞] 已对准跑道中线，推满油门滑跑起飞！"), true);
+            driver.displayClientMessage(Component.literal("§e[自动起飞] 已对准跑道中线，推满油门滑跑起飞！"), true);
         }
     }
 
@@ -2413,8 +2413,8 @@ public class AutoLandController {
         double tFwdZ = Math.cos(Math.toRadians(depYaw));
 
         RunwayTower tower = towerFor(task);
-        double distFromStart = (vehicle.m_20185_() - departureStartX(task)) * tFwdX
-                + (vehicle.m_20189_() - departureStartZ(task)) * tFwdZ;
+        double distFromStart = (vehicle.getX() - departureStartX(task)) * tFwdX
+                + (vehicle.getZ() - departureStartZ(task)) * tFwdZ;
         double vrCheck = task.takeoffVr > 0.5 ? task.takeoffVr : 1.48;
         boolean extremeLiftoffReady = task.takeoffSpeed >= vrCheck && task.takeoffLiftoffVy > 0.08 && task.stalled < 10;
         tower.updateTakeoffProgress(task.vehicleId, Math.max(0.0, distFromStart), altAbove, true, extremeLiftoffReady);
@@ -2428,7 +2428,7 @@ public class AutoLandController {
             vehicle.setSprintInputDown(true);
             vehicle.setForwardInputDown(true);
         }
-        vehicle.setPower(Mth.m_14179_(0.08f, vehicle.getPower(), q5 ? 3.0f : 1.85f));
+        vehicle.setPower(Mth.lerp(0.08f, vehicle.getPower(), q5 ? 3.0f : 1.85f));
         double vr = task.takeoffVr > 0.5 ? task.takeoffVr : 1.48;
         double accel = task.takeoffAccel > 0.001 ? task.takeoffAccel : 0.0055;
         task.takeoffSpeed = Math.min(vr + 0.20, task.takeoffSpeed + accel);
@@ -2436,34 +2436,34 @@ public class AutoLandController {
         double vy = -0.04;
         if (task.takeoffSpeed >= vr) {
             // Smooth gentle liftoff (~9 deg climb) instead of instant vertical pop
-            float pitch = Mth.m_14179_(0.10f, vehicle.m_146909_(), -9.5f);
-            vehicle.m_146926_(pitch);
+            float pitch = Mth.lerp(0.10f, vehicle.getXRot(), -9.5f);
+            vehicle.setXRot(pitch);
             vehicle.setServerPitch(pitch);
             double targetVy = task.takeoffSpeed * Math.tan(Math.toRadians(9.0));
-            task.takeoffLiftoffVy = Mth.m_14139_(0.08, task.takeoffLiftoffVy, targetVy);
+            task.takeoffLiftoffVy = Mth.lerp(0.08, task.takeoffLiftoffVy, targetVy);
             vy = task.takeoffLiftoffVy;
             if (altAbove >= 4.0) {
                 task.phase = PHASE_CLIMB;
                 if (driver != null) {
-                    driver.m_5661_(Component.m_237113_("§b[自动起飞] 离地升空！自动收起起落架爬升至巡航高度..."), true);
+                    driver.displayClientMessage(Component.literal("§b[自动起飞] 离地升空！自动收起起落架爬升至巡航高度..."), true);
                 }
             }
         } else if (task.takeoffSpeed >= vr * 0.86) {
             // Nose-gear rotation while main wheels stay on runway
-            float pitch = Mth.m_14179_(0.08f, vehicle.m_146909_(), -7.5f);
-            vehicle.m_146926_(pitch);
+            float pitch = Mth.lerp(0.08f, vehicle.getXRot(), -7.5f);
+            vehicle.setXRot(pitch);
             vehicle.setServerPitch(pitch);
         } else {
-            float pitch = Mth.m_14179_(0.2f, vehicle.m_146909_(), 0.0f);
-            vehicle.m_146926_(pitch);
+            float pitch = Mth.lerp(0.2f, vehicle.getXRot(), 0.0f);
+            vehicle.setXRot(pitch);
             vehicle.setServerPitch(pitch);
         }
 
         double crossTakeoff = takeoffCrossTrack(vehicle, task, tFwdX, tFwdZ);
-        double correction = Mth.m_14008_(-crossTakeoff * 0.14, -0.10, 0.10);
+        double correction = Mth.clamp(-crossTakeoff * 0.14, -0.10, 0.10);
         Vec3 rollVel = new Vec3(tFwdX * task.takeoffSpeed - tFwdZ * correction, vy,
                 tFwdZ * task.takeoffSpeed + tFwdX * correction);
-        vehicle.m_20256_(rollVel);
+        vehicle.setDeltaMovement(rollVel);
         task.pendingPostVel = rollVel;
     }
 
@@ -2475,8 +2475,8 @@ public class AutoLandController {
         double tFwdZ = Math.cos(Math.toRadians(depYaw));
 
         RunwayTower tower = towerFor(task);
-        double distFromStart = (vehicle.m_20185_() - departureStartX(task)) * tFwdX
-                + (vehicle.m_20189_() - departureStartZ(task)) * tFwdZ;
+        double distFromStart = (vehicle.getX() - departureStartX(task)) * tFwdX
+                + (vehicle.getZ() - departureStartZ(task)) * tFwdZ;
         boolean extremeLiftoffReady = task.takeoffSpeed >= 1.2 && task.stalled < 10;
         tower.updateTakeoffProgress(task.vehicleId, Math.max(0.0, distFromStart), altAbove, false, extremeLiftoffReady);
 
@@ -2485,32 +2485,32 @@ public class AutoLandController {
         }
 
         lockTakeoffHeading(vehicle, task);
-        float pitch = Mth.m_14179_(0.08f, vehicle.m_146909_(), -9.5f);
-        vehicle.m_146926_(pitch);
+        float pitch = Mth.lerp(0.08f, vehicle.getXRot(), -9.5f);
+        vehicle.setXRot(pitch);
         vehicle.setServerPitch(pitch);
         boolean q5 = task.loadout != null && task.loadout.mode() == AircraftCatalog.Q5_NUKE;
         if (q5) {
             vehicle.setSprintInputDown(true);
             vehicle.setForwardInputDown(true);
         }
-        vehicle.setPower(Mth.m_14179_(0.06f, vehicle.getPower(), q5 ? 3.0f : 1.50f));
+        vehicle.setPower(Mth.lerp(0.06f, vehicle.getPower(), q5 ? 3.0f : 1.50f));
 
         task.takeoffSpeed = Math.min(1.75, task.takeoffSpeed + 0.008);
         double vx = tFwdX * task.takeoffSpeed;
         double vz = tFwdZ * task.takeoffSpeed;
         double targetVy = task.takeoffSpeed * Math.tan(Math.toRadians(9.5));
-        task.takeoffLiftoffVy = Mth.m_14139_(0.10, Math.max(task.takeoffLiftoffVy, vehicle.m_20184_().f_82480_), targetVy);
+        task.takeoffLiftoffVy = Mth.lerp(0.10, Math.max(task.takeoffLiftoffVy, vehicle.getDeltaMovement().y), targetVy);
         double vy = task.takeoffLiftoffVy;
-        double terrain = sampleGroundAhead(task.missionLevel, vehicle.m_20182_(), tFwdX, tFwdZ, 112, 10);
+        double terrain = sampleGroundAhead(task.missionLevel, vehicle.position(), tFwdX, tFwdZ, 112, 10);
         double climbGoal = Math.max(ap.holdAltitude - 4.0, terrain + 28.0);
-        if (terrain > ap.touchdownY + 6 && vehicle.m_20186_() < terrain + 28.0) {
-            vy = Math.max(vy, terrainClimbRate(terrain + 28.0 - vehicle.m_20186_()));
+        if (terrain > ap.touchdownY + 6 && vehicle.getY() < terrain + 28.0) {
+            vy = Math.max(vy, terrainClimbRate(terrain + 28.0 - vehicle.getY()));
         }
         vy = terrainSafeVertical(vehicle, task.missionLevel, vx, vy, vz);
         task.pendingPostVel = new Vec3(vx, vy, vz);
-        vehicle.m_20256_(task.pendingPostVel);
+        vehicle.setDeltaMovement(task.pendingPostVel);
 
-        if (vehicle.m_20186_() >= climbGoal) {
+        if (vehicle.getY() >= climbGoal) {
             if(task.recallRequested){beginReturn(task);return;}
             if (AerialFormationManager.onClimbComplete(vehicle, task)) {
                 return;
@@ -2518,40 +2518,40 @@ public class AutoLandController {
             if (task.mode == MODE_AIRDROP_SORTIE && !task.returnToBase) {
                 task.phase = PHASE_AIRDROP_ENROUTE;
                 task.stageTicks = 0;
-                ServerPlayer cmd = AirdropSortieManager.getCommander(vehicle.m_19879_());
+                ServerPlayer cmd = AirdropSortieManager.getCommander(vehicle.getId());
                 if (cmd != null) {
-                    cmd.m_5661_(Component.m_237113_(task.airdropQrf
+                    cmd.displayClientMessage(Component.literal(task.airdropQrf
                             ? "§b[C-130快反空投] ✈ 正在飞往战区"
                             : "§a[C-130常规空投] ✈ 已离地爬升完毕，正全速飞往空投落点！"), false);
                 }
             } else if (task.mode == MODE_CAS_STRIKE && !task.returnToBase) {
                 task.phase = task.recallRequested ? PHASE_RTB_HOLD : PHASE_STRIKE_ENROUTE;
                 if (task.recallRequested) spawnDecoyFlares(vehicle, 12);
-                ServerPlayer cmd = CasMissionManager.getCommander(vehicle.m_19879_());
+                ServerPlayer cmd = CasMissionManager.getCommander(vehicle.getId());
                 if (cmd != null) {
-                    cmd.m_5661_(Component.m_237113_("§6[CAS 空中支援] ✈ 战机已起飞爬升完毕，正高速奔袭目标坐标！"), false);
+                    cmd.displayClientMessage(Component.literal("§6[CAS 空中支援] ✈ 战机已起飞爬升完毕，正高速奔袭目标坐标！"), false);
                 }
             } else {
-                vehicle.m_146926_(0f);
+                vehicle.setXRot(0f);
                 vehicle.setPower(0.95f);
                 stop(vehicle, driver, true);
                 if (driver != null) {
-                    driver.m_5661_(Component.m_237113_("§a[自动起飞] ✅ 已爬升至巡航高度 Y=" + (int) ap.holdAltitude + "，移交手动控制！"), true);
+                    driver.displayClientMessage(Component.literal("§a[自动起飞] ✅ 已爬升至巡航高度 Y=" + (int) ap.holdAltitude + "，移交手动控制！"), true);
                 }
             }
         }
     }
 
     private static double takeoffCrossTrack(VehicleEntity vehicle, Task task, double fwdX, double fwdZ) {
-        return -(vehicle.m_20185_() - departureStartX(task)) * fwdZ + (vehicle.m_20189_() - departureStartZ(task)) * fwdX;
+        return -(vehicle.getX() - departureStartX(task)) * fwdZ + (vehicle.getZ() - departureStartZ(task)) * fwdX;
     }
 
     private static void lockTakeoffHeading(VehicleEntity vehicle, Task task) {
         // Keep angle continuous with current yRot (avoid +/-360 deg jump that breaks SBW client tickLerp!)
-        float curYaw = vehicle.m_146908_();
-        float alignedYaw = curYaw + Mth.m_14177_(departureYaw(task) - curYaw);
-        vehicle.m_146922_(alignedYaw);
-        vehicle.f_19859_ = alignedYaw;
+        float curYaw = vehicle.getYRot();
+        float alignedYaw = curYaw + Mth.wrapDegrees(departureYaw(task) - curYaw);
+        vehicle.setYRot(alignedYaw);
+        vehicle.yRotO = alignedYaw;
         vehicle.setServerYaw(alignedYaw);
         vehicle.setRoll(0f);
         vehicle.setDeltaRot(0f);
@@ -2564,17 +2564,17 @@ public class AutoLandController {
     // ==================== UNMANNED CAS AIRSTRIKE PHASES ====================
 
     static void spawnDecoyFlares(VehicleEntity vehicle, int count) {
-        if (!(vehicle.m_9236_() instanceof ServerLevel level)) return;
-        double rad = Math.toRadians(vehicle.m_146908_());
+        if (!(vehicle.level() instanceof ServerLevel level)) return;
+        double rad = Math.toRadians(vehicle.getYRot());
         double backX = Math.sin(rad);
         double backZ = -Math.cos(rad);
         for (int i = 0; i < count; i++) {
             FlareDecoyEntity flare = new FlareDecoyEntity(ModEntities.FLARE_DECOY.get(), level);
-            flare.m_6034_(vehicle.m_20185_(), vehicle.m_20186_() - 0.5, vehicle.m_20189_());
+            flare.setPos(vehicle.getX(), vehicle.getY() - 0.5, vehicle.getZ());
             double spread = (i % 2 == 0 ? 1.0 : -1.0) * (0.35 + 0.12 * i);
             Vec3 dir = new Vec3(backX + Math.cos(rad) * spread, -0.45, backZ + Math.sin(rad) * spread);
             flare.decoyShoot(vehicle, dir, 0.9f, 8.0f);
-            level.m_7967_(flare);
+            level.addFreshEntity(flare);
         }
     }
 
@@ -2588,27 +2588,27 @@ public class AutoLandController {
         vehicle.setMouseMoveSpeedX(0f);
         vehicle.setMouseMoveSpeedY(0f);
         vehicle.setDeltaRot(0f);
-        vehicle.setRoll(Mth.m_14179_(0.3f, vehicle.getRoll(), 0f));
-        vehicle.m_146926_(Mth.m_14179_(0.3f, vehicle.m_146909_(), 0f));
+        vehicle.setRoll(Mth.lerp(0.3f, vehicle.getRoll(), 0f));
+        vehicle.setXRot(Mth.lerp(0.3f, vehicle.getXRot(), 0f));
         vehicle.setPower(0.06f);
 
-        double dx = tx - vehicle.m_20185_();
-        double dz = tz - vehicle.m_20189_();
+        double dx = tx - vehicle.getX();
+        double dz = tz - vehicle.getZ();
         double dist = Math.hypot(dx, dz);
         if (dist <= arriveDist) {
             if (brakeAtEnd) {
                 Vec3 stopV = new Vec3(0.0, -0.04, 0.0);
-                vehicle.m_20256_(stopV);
+                vehicle.setDeltaMovement(stopV);
                 task.pendingPostVel = stopV;
                 task.forceZeroPowerPost = true;
             }
             return true;
         }
 
-        var steering = AirportTopology.GroundTraffic.steer(vehicle.m_146908_(),
-                new TaxiwayGraph.Point(vehicle.m_20185_(), vehicle.m_20189_()), new TaxiwayGraph.Point(tx, tz),
+        var steering = AirportTopology.GroundTraffic.steer(vehicle.getYRot(),
+                new TaxiwayGraph.Point(vehicle.getX(), vehicle.getZ()), new TaxiwayGraph.Point(tx, tz),
                 task.heavyRunwayRequired, maxSpeed, brakeAtEnd, task.phase == PHASE_TAXI_TO_RUNWAY ? 0.14 : 0.04);
-        vehicle.m_146922_((float)steering.yaw());
+        vehicle.setYRot((float)steering.yaw());
         vehicle.setServerYaw((float)steering.yaw());
         double dirX = steering.dirX(), dirZ = steering.dirZ();
         double speed = steering.speed();
@@ -2620,7 +2620,7 @@ public class AutoLandController {
         double vx = dirX * speed;
         double vz = dirZ * speed;
         Vec3 taxiVel = new Vec3(vx, -0.04, vz);
-        vehicle.m_20256_(taxiVel);
+        vehicle.setDeltaMovement(taxiVel);
         task.pendingPostVel = taxiVel;
         task.forceZeroPowerPost = true;
         return false;
@@ -2634,9 +2634,9 @@ public class AutoLandController {
     }
 
     private static boolean clearRunwayEntryPath(VehicleEntity vehicle, Task task, double tx, double tz) {
-        var position = new TaxiwayGraph.Point(vehicle.m_20185_(), vehicle.m_20189_());
+        var position = new TaxiwayGraph.Point(vehicle.getX(), vehicle.getZ());
         var target = new TaxiwayGraph.Point(tx, tz);
-        var steering = AirportTopology.GroundTraffic.steer(vehicle.m_146908_(), position,
+        var steering = AirportTopology.GroundTraffic.steer(vehicle.getYRot(), position,
                 target, task.heavyRunwayRequired, 0.32, true, 0.14);
         return nearestGroundRadar(vehicle, task, steering.dirX(), steering.dirZ(), target) > 35.0;
     }
@@ -2648,15 +2648,15 @@ public class AutoLandController {
     private static double nearestGroundRadar(VehicleEntity vehicle, Task task, double dirX, double dirZ,
                                              TaxiwayGraph.Point runwayTarget) {
         if (task.missionLevel == null) return Double.POSITIVE_INFINITY;
-        double px = vehicle.m_20185_(), py = vehicle.m_20186_(), pz = vehicle.m_20189_();
+        double px = vehicle.getX(), py = vehicle.getY(), pz = vehicle.getZ();
         var position = new TaxiwayGraph.Point(px, pz);
         double nearest = Double.POSITIVE_INFINITY;
         VehicleEntity blocker = null;
         AABB sector = new AABB(px - 35, py - 5, pz - 35, px + 35, py + 5, pz + 35);
-        for (VehicleEntity other : task.missionLevel.m_45976_(VehicleEntity.class, sector)) {
-            if (other == vehicle || !other.m_6084_() || Math.abs(other.m_20186_() - py) > 5) continue;
-            if (AirdropManager.isCargoTethered(other) || other.m_20202_() == vehicle) continue;
-            var otherPosition = new TaxiwayGraph.Point(other.m_20185_(), other.m_20189_());
+        for (VehicleEntity other : task.missionLevel.getEntitiesOfClass(VehicleEntity.class, sector)) {
+            if (other == vehicle || !other.isAlive() || Math.abs(other.getY() - py) > 5) continue;
+            if (AirdropManager.isCargoTethered(other) || other.getVehicle() == vehicle) continue;
+            var otherPosition = new TaxiwayGraph.Point(other.getX(), other.getZ());
             boolean blocked = runwayTarget == null
                     ? AirportTopology.GroundTraffic.inCollisionRadar(position, dirX, dirZ, otherPosition)
                     : AirportTopology.GroundTraffic.blocksRunwayEntry(position, runwayTarget, dirX, dirZ, otherPosition);
@@ -2669,7 +2669,7 @@ public class AutoLandController {
             }
         }
         double scale = AirportTopology.GroundTraffic.radarScale(nearest);
-        task.radarBlocker = scale == 0 && blocker != null ? blocker.m_19879_() : -1;
+        task.radarBlocker = scale == 0 && blocker != null ? blocker.getId() : -1;
         return nearest;
     }
 
@@ -2677,7 +2677,7 @@ public class AutoLandController {
         vehicle.setGearUp(false);
         vehicle.setPower(0);
         Vec3 hold = new Vec3(0, -0.04, 0);
-        vehicle.m_20256_(hold);
+        vehicle.setDeltaMovement(hold);
         task.pendingPostVel = hold;
         task.forceZeroPowerPost = true;
     }
@@ -2687,8 +2687,8 @@ public class AutoLandController {
      * velocity is never overwritten by Superb Warfare's ground idle thrust or sudden friction!
      */
     public static void postEngineTick(VehicleEntity vehicle) {
-        Task task = ACTIVE_TASKS.get(vehicle.m_19879_());
-        if (task == null || vehicle.m_9236_().f_46443_) {
+        Task task = ACTIVE_TASKS.get(vehicle.getId());
+        if (task == null || vehicle.level().isClientSide) {
             return;
         }
         if (task.forceZeroPowerPost) {
@@ -2699,46 +2699,46 @@ public class AutoLandController {
             // The native base tick subtracts gravity after travel/aircraftEngine and before move.
             // Keep commanded Q-5 airborne velocity exact, including the clearance guard.
             if (task.loadout != null && task.loadout.mode() == AircraftCatalog.Q5_NUKE
-                    && (!vehicle.m_20096_() || (task.phase == PHASE_TAKEOFF_ROLL && planned.f_82480_ > 0))
+                    && (!vehicle.onGround() || (task.phase == PHASE_TAKEOFF_ROLL && planned.y > 0))
                     && (task.phase == PHASE_TAKEOFF_ROLL || task.phase == PHASE_CLIMB || task.phase == PHASE_STRIKE_ENROUTE
                     || task.phase == PHASE_STRIKE_ATTACK || task.phase == PHASE_STRIKE_EGRESS
                     || task.phase == PHASE_FORMATION_RENDEZVOUS || task.phase == PHASE_FORMATION_INGRESS)) {
-                planned = planned.m_82520_(0, vehicle.computed().getGravity(), 0);
+                planned = planned.add(0, vehicle.computed().getGravity(), 0);
             }
-            vehicle.m_20256_(planned);
+            vehicle.setDeltaMovement(planned);
         }
     }
 
     private static void steerAircraftToPoint(VehicleEntity vehicle, double tx, double ty, double tz,
                                              float basePower, boolean keepWingsLevel) {
-        double dx = tx - vehicle.m_20185_();
-        double dz = tz - vehicle.m_20189_();
+        double dx = tx - vehicle.getX();
+        double dz = tz - vehicle.getZ();
         float targetYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        float yawErr = Mth.m_14177_(targetYaw - vehicle.m_146908_());
+        float yawErr = Mth.wrapDegrees(targetYaw - vehicle.getYRot());
 
-        float mouseX = Mth.m_14036_(yawErr * 0.7f, -18f, 18f);
+        float mouseX = Mth.clamp(yawErr * 0.7f, -18f, 18f);
         vehicle.setMouseMoveSpeedX(mouseX);
 
         if (keepWingsLevel) {
-            vehicle.setRoll(Mth.m_14179_(0.18f, vehicle.getRoll(), 0f));
+            vehicle.setRoll(Mth.lerp(0.18f, vehicle.getRoll(), 0f));
             vehicle.setDeltaRot(vehicle.getDeltaRot() * 0.8f);
-            vehicle.m_146922_(vehicle.m_146908_() + Mth.m_14036_(yawErr * 0.10f, -1.8f, 1.8f));
+            vehicle.setYRot(vehicle.getYRot() + Mth.clamp(yawErr * 0.10f, -1.8f, 1.8f));
         } else {
-            float rollFactor = Mth.m_14036_(1.0f - Math.abs(vehicle.getRoll()) / 32.0f, 0f, 1f);
+            float rollFactor = Mth.clamp(1.0f - Math.abs(vehicle.getRoll()) / 32.0f, 0f, 1f);
             vehicle.setDeltaRot(vehicle.getDeltaRot() + yawErr * -0.01f * rollFactor);
         }
 
-        double dy = ty - vehicle.m_20186_();
-        float targetPitch = Mth.m_14036_((float) (dy * -0.22), -14f, 10f);
-        vehicle.m_146926_(Mth.m_14179_(0.06f, vehicle.m_146909_(), targetPitch));
-        vehicle.setMouseMoveSpeedY(Mth.m_14036_((float) (dy * -0.03), -1.2f, 1.0f));
+        double dy = ty - vehicle.getY();
+        float targetPitch = Mth.clamp((float) (dy * -0.22), -14f, 10f);
+        vehicle.setXRot(Mth.lerp(0.06f, vehicle.getXRot(), targetPitch));
+        vehicle.setMouseMoveSpeedY(Mth.clamp((float) (dy * -0.03), -1.2f, 1.0f));
 
         float targetPower;
         if (dy > 0) {
-            targetPower = Mth.m_14036_(basePower + (float) (dy * 0.012), basePower, 1.95f);
+            targetPower = Mth.clamp(basePower + (float) (dy * 0.012), basePower, 1.95f);
         } else {
-            targetPower = Mth.m_14036_(basePower + (float) (dy * 0.003), 0.68f, basePower);
+            targetPower = Mth.clamp(basePower + (float) (dy * 0.003), 0.68f, basePower);
         }
-        vehicle.setPower(Mth.m_14179_(0.08f, vehicle.getPower(), targetPower));
+        vehicle.setPower(Mth.lerp(0.08f, vehicle.getPower(), targetPower));
     }
 }

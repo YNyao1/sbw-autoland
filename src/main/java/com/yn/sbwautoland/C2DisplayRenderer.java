@@ -26,8 +26,8 @@ final class C2DisplayRenderer implements BlockEntityRenderer<C2DisplayEntity>{
     private record Tile(ResourceLocation texture,int x,int y,int size){}
     private static final Map<View,Layer> cache=new LinkedHashMap<>(16,.75f,true);
     static void clear(){
-        var manager=Minecraft.m_91087_().m_91097_();
-        for(var layer:cache.values())manager.m_118513_(layer.id);
+        var manager=Minecraft.getInstance().getTextureManager();
+        for(var layer:cache.values())manager.release(layer.id);
         cache.clear();
     }
     // One transparent overlay for thousands of line samples. Text stays at native font resolution.
@@ -41,7 +41,7 @@ final class C2DisplayRenderer implements BlockEntityRenderer<C2DisplayEntity>{
         Layer(int slot){
             id=new ResourceLocation("sbw_autoland","wall/"+slot);
             texture=new DynamicTexture(pixels);
-            Minecraft.m_91087_().m_91097_().m_118495_(id,texture);
+            Minecraft.getInstance().getTextureManager().register(id,texture);
         }
         public void label(String text,int x,int y,int c){labels.add(new Label(text,x,y,c));}
         public void image(ResourceLocation id,int x,int y,int size,int w,int h){tiles.add(new Tile(id,x,y,size));}
@@ -49,7 +49,7 @@ final class C2DisplayRenderer implements BlockEntityRenderer<C2DisplayEntity>{
             if(w==W && h==H)return;
             int a=Math.max(0,x),b=Math.max(0,y),r=Math.min(W,x+w),end=Math.min(H,y+h);
             int abgr=(argb&0xff00ff00)|((argb&255)<<16)|((argb>>16)&255);
-            if(r>a && end>b)pixels.m_84997_(a,b,r-a,end-b,abgr);
+            if(r>a && end>b)pixels.fillRect(a,b,r-a,end-b,abgr);
         }
         void draw(Surface surface){
             surface.rect(0,0,W,H,INK);
@@ -61,17 +61,17 @@ final class C2DisplayRenderer implements BlockEntityRenderer<C2DisplayEntity>{
             for(var l:labels)surface.label(l.text,l.x,l.y,l.color);
         }
     }
-    @Override public void m_6922_(C2DisplayEntity b,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
-        if(b.m_58904_()==null)return;
-        C2Client.watch(b.m_58899_().m_121878_());
-        var facing=b.m_58900_().m_61143_(C2Display.FACE);
-        pose.m_85836_();
-        pose.m_85837_(.5,2.964,.5);
-        pose.m_252781_(Axis.f_252436_.m_252977_(-facing.m_122435_()));
-        pose.m_85837_(-2.46,0,.513);
-        pose.m_85841_(4.92f/W,-2.73f/H,.004f);
-        Surface surface=new Surface(pose.m_85850_().m_252922_(),buffers);
-        boolean map=b.m_58900_().m_60713_(C2Display.MAP.get());
+    @Override public void render(C2DisplayEntity b,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
+        if(b.getLevel()==null)return;
+        C2Client.watch(b.getBlockPos().asLong());
+        var facing=b.getBlockState().getValue(C2Display.FACE);
+        pose.pushPose();
+        pose.translate(.5,2.964,.5);
+        pose.mulPose(Axis.YP.rotationDegrees(-facing.toYRot()));
+        pose.translate(-2.46,0,.513);
+        pose.scale(4.92f/W,-2.73f/H,.004f);
+        Surface surface=new Surface(pose.last().pose(),buffers);
+        boolean map=b.getBlockState().is(C2Display.MAP.get());
         var key=new View(map,b.global,b.x,b.z,b.span);
         Layer layer=cache.get(key);
         if(layer==null){
@@ -83,15 +83,15 @@ final class C2DisplayRenderer implements BlockEntityRenderer<C2DisplayEntity>{
         long now=C2Client.clock;
         if(layer.revision<0 || now>=layer.next && (layer.revision!=C2Client.revision ||
                 layer.images!=JourneyMapTileLoader.changes || now>=layer.next+20)){
-            layer.pixels.m_84997_(0,0,W,H,0);
+            layer.pixels.fillRect(0,0,W,H,0);
             layer.tiles.clear();layer.labels.clear();
             compose(layer,b,map);
-            layer.texture.m_117985_();
+            layer.texture.upload();
             layer.next=now+(map?2:5);
             layer.revision=C2Client.revision;layer.images=JourneyMapTileLoader.changes;
         }
         layer.draw(surface);
-        pose.m_85849_();
+        pose.popPose();
     }
     private static void compose(Draw s,C2DisplayEntity b,boolean map){
         if(map){
@@ -142,7 +142,7 @@ final class C2DisplayRenderer implements BlockEntityRenderer<C2DisplayEntity>{
         Surface(Matrix4f pose,MultiBufferSource out){this.pose=pose;this.out=out;}
         public void rect(int x,int y,int w,int h,int c){quad(WHITE,x,y,x+w,y+h,0,0,1,1,c);}
         public void label(String text,int x,int y,int c){
-            Minecraft.m_91087_().f_91062_.m_271703_(text,x,y,c,false,new Matrix4f(pose).translate(0,0,depth),
+            Minecraft.getInstance().font.drawInBatch(text,x,y,c,false,new Matrix4f(pose).translate(0,0,depth),
                     out,Font.DisplayMode.NORMAL,0,0xf000f0);
         }
         public void image(ResourceLocation id,int x,int y,int size,int w,int h){
@@ -150,12 +150,12 @@ final class C2DisplayRenderer implements BlockEntityRenderer<C2DisplayEntity>{
             if(c>a && d>b)quad(id,a,b,c,d,(a-x)/(float)size,(b-y)/(float)size,(c-x)/(float)size,(d-y)/(float)size,0xffffffff);
         }
         void quad(ResourceLocation id,int x,int y,int r,int b,float u,float v,float u2,float v2,int c){
-            VertexConsumer vc=out.m_6299_(RenderType.m_110497_(id));
+            VertexConsumer vc=out.getBuffer(RenderType.text(id));
 
             vertex(vc,x,y,u,v,c);vertex(vc,x,b,u,v2,c);vertex(vc,r,b,u2,v2,c);vertex(vc,r,y,u2,v,c);
         }
         void vertex(VertexConsumer v,int x,int y,float u,float t,int c){
-            v.m_252986_(pose,x,y,depth).m_193479_(c).m_7421_(u,t).m_85969_(0xf000f0).m_5752_();
+            v.vertex(pose,x,y,depth).color(c).uv(u,t).uv2(0xf000f0).endVertex();
         }
     }
 }

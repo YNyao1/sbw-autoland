@@ -57,23 +57,23 @@ public final class AirportPlannerScreen extends Screen {
     private final List<Btn> buttons = new ArrayList<>();
 
     private AirportPlannerScreen() {
-        super(Component.m_237113_("机场规划绘图台"));
-        var player = Minecraft.m_91087_().f_91074_;
-        homeX = player != null ? player.m_20185_() : 0;
-        homeZ = player != null ? player.m_20189_() : 0;
+        super(Component.literal("机场规划绘图台"));
+        var player = Minecraft.getInstance().player;
+        homeX = player != null ? player.getX() : 0;
+        homeZ = player != null ? player.getZ() : 0;
     }
 
     static void open() {
-        Minecraft.m_91087_().m_91152_(new AirportPlannerScreen());
+        Minecraft.getInstance().setScreen(new AirportPlannerScreen());
     }
 
     @Override
-    protected void m_7856_() {
-        view = new C2Plot(f_96543_, f_96544_, homeX, homeZ, 500.0);
+    protected void init() {
+        view = new C2Plot(width, height, homeX, homeZ, 500.0);
     }
 
     @Override
-    public boolean m_7043_() {
+    public boolean isPauseScreen() {
         return false;
     }
 
@@ -98,13 +98,13 @@ public final class AirportPlannerScreen extends Screen {
     }
 
     private int addBtn(String label, int x, int y1, int y2, int color, boolean active, Runnable action) {
-        int w = f_96547_.m_92895_(label) + 12;
+        int w = font.width(label) + 12;
         buttons.add(new Btn(label, x, y1, x + w, y2, color, action, active));
         return x + w + 5;
     }
 
     private int addBtnRight(String label, int rightX, int y1, int y2, int color, Runnable action) {
-        int w = f_96547_.m_92895_(label) + 12;
+        int w = font.width(label) + 12;
         buttons.add(new Btn(label, rightX - w, y1, rightX, y2, color, action, false));
         return rightX - w - 5;
     }
@@ -238,7 +238,7 @@ public final class AirportPlannerScreen extends Screen {
     }
 
     @Override
-    public boolean m_6375_(double mx, double my, int button) {
+    public boolean mouseClicked(double mx, double my, int button) {
         if (my <= 26) {
             if (button == 0) {
                 for (Btn b : buttons) {
@@ -284,11 +284,11 @@ public final class AirportPlannerScreen extends Screen {
             dragStartWz = pt[1];
             return true;
         }
-        return super.m_6375_(mx, my, button);
+        return super.mouseClicked(mx, my, button);
     }
 
     @Override
-    public boolean m_7979_(double mx, double my, int button, double dx, double dy) {
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         if (draggingPan) {
             view.x -= (mx - panLastMx) / view.scale;
             view.z -= (my - panLastMy) / view.scale;
@@ -296,11 +296,11 @@ public final class AirportPlannerScreen extends Screen {
             panLastMy = my;
             return true;
         }
-        return super.m_7979_(mx, my, button, dx, dy);
+        return super.mouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
-    public boolean m_6348_(double mx, double my, int button) {
+    public boolean mouseReleased(double mx, double my, int button) {
         if (draggingPan && (button == 1 || button == 2)) {
             draggingPan = false;
             return true;
@@ -323,7 +323,7 @@ public final class AirportPlannerScreen extends Screen {
                 double dx = wx - dragStartWx, dz = wz - dragStartWz;
                 float yaw = Math.hypot(dx, dz) >= 2.0
                         ? (float) Math.toDegrees(Math.atan2(-dx, dz))
-                        : (Minecraft.m_91087_().f_91074_ != null ? Minecraft.m_91087_().f_91074_.m_146908_() : 0f);
+                        : (Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getYRot() : 0f);
                 stands.add(new DraftStand(dragStartWx, dragStartWz, yaw, standHeavy));
                 undoStack.add("stand");
                 setStatus(String.format("已添加%s停机位 %s-%02d：(%d, %d) 朝向 %.0f°",
@@ -342,11 +342,11 @@ public final class AirportPlannerScreen extends Screen {
             }
             return true;
         }
-        return super.m_6348_(mx, my, button);
+        return super.mouseReleased(mx, my, button);
     }
 
     @Override
-    public boolean m_6050_(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double delta) {
         double beforeX = view.wx(mx), beforeZ = view.wz(my);
         double factor = delta > 0 ? 1.2 : 1.0 / 1.2;
         view.scale = Math.max(0.08, Math.min(8.0, view.scale * factor));
@@ -356,7 +356,7 @@ public final class AirportPlannerScreen extends Screen {
     }
 
     @Override
-    public boolean m_7933_(int key, int scan, int mods) {
+    public boolean keyPressed(int key, int scan, int mods) {
         if (key == 49) { tool = TOOL_RUNWAY; lastTaxiNode = null; return true; }
         if (key == 50) { tool = TOOL_TAXI; return true; }
         if (key == 51) { tool = TOOL_STAND; lastTaxiNode = null; return true; }
@@ -364,21 +364,21 @@ public final class AirportPlannerScreen extends Screen {
         if (key == 53 || key == 261) { tool = TOOL_ERASE; lastTaxiNode = null; setStatus("橡皮擦模式：左键点击任意草稿元素即可删除", COL_ERASE); return true; }
         if (key == 83) { standHeavy = !standHeavy; setStatus("已切换停机位规格：" + (standHeavy ? "重型机位（30×30m）" : "标准机位（18×18m）"), standHeavy ? 0xff33ffaa : COL_STAND); return true; }
         if (key == 259 || (key == 90 && (mods & 2) != 0)) { undoLast(); return true; } // Backspace or Ctrl+Z
-        return super.m_7933_(key, scan, mods);
+        return super.keyPressed(key, scan, mods);
     }
 
     @Override
-    public void m_88315_(GuiGraphics g, int mx, int my, float pt) {
-        view.w = f_96543_;
-        view.h = f_96544_;
+    public void render(GuiGraphics g, int mx, int my, float pt) {
+        view.w = width;
+        view.h = height;
         rebuildButtons();
 
         // 1. Background map via C2Plot (JourneyMap tiles + aviation grid)
         view.render(new Draw() {
-            public void rect(int x, int y, int a, int b, int c) { g.m_280509_(x, y, x + a, y + b, c); }
-            public void label(String s, int x, int y, int c) { g.m_280488_(f_96547_, s, x, y, c); }
+            public void rect(int x, int y, int a, int b, int c) { g.fill(x, y, x + a, y + b, c); }
+            public void label(String s, int x, int y, int c) { g.drawString(font, s, x, y, c); }
             public void image(ResourceLocation id, int x, int y, int size, int width, int height) {
-                g.m_280163_(id, x, y, 0f, 0f, size, size, size, size);
+                g.blit(id, x, y, 0f, 0f, size, size, size, size);
             }
         }, Set.of(), null);
 
@@ -438,29 +438,29 @@ public final class AirportPlannerScreen extends Screen {
         }
 
         // 5. Player position marker
-        var player = Minecraft.m_91087_().f_91074_;
+        var player = Minecraft.getInstance().player;
         if (player != null) {
-            int px = view.px(player.m_20185_()), py = view.py(player.m_20189_());
-            g.m_280509_(px - 3, py - 3, px + 4, py + 4, 0xffffffff);
-            g.m_280509_(px - 2, py - 2, px + 3, py + 3, 0xff22aaff);
+            int px = view.px(player.getX()), py = view.py(player.getZ());
+            g.fill(px - 3, py - 3, px + 4, py + 4, 0xffffffff);
+            g.fill(px - 2, py - 2, px + 3, py + 3, 0xff22aaff);
         }
 
         // 6. Top toolbar & bottom status bar
-        g.m_280509_(0, 0, view.w, 26, INK);
-        g.m_280509_(0, 25, view.w, 26, CYAN);
+        g.fill(0, 0, view.w, 26, INK);
+        g.fill(0, 25, view.w, 26, CYAN);
         for (Btn b : buttons) {
             boolean hov = mx >= b.x1 && mx <= b.x2 && my >= b.y1 && my <= b.y2;
             int fill = b.active ? 0xff163a4a : (hov ? PANEL : 0xff0a1924);
-            g.m_280509_(b.x1, b.y1, b.x2, b.y2, b.color);
-            g.m_280509_(b.x1 + 1, b.y1 + 1, b.x2 - 1, b.y2 - 1, fill);
-            g.m_280488_(f_96547_, b.label, b.x1 + 6, b.y1 + 5, b.color);
+            g.fill(b.x1, b.y1, b.x2, b.y2, b.color);
+            g.fill(b.x1 + 1, b.y1 + 1, b.x2 - 1, b.y2 - 1, fill);
+            g.drawString(font, b.label, b.x1 + 6, b.y1 + 5, b.color);
         }
 
-        g.m_280509_(0, view.h - 20, view.w, view.h, INK);
+        g.fill(0, view.h - 20, view.w, view.h, INK);
         String coords = String.format("X %d  Z %d  |  跑道 %d · 滑行道 %d · 机位 %d",
                 (int) view.wx(mx), (int) view.wz(my), runways.size(), taxiways.size(), stands.size());
-        g.m_280488_(f_96547_, statusMsg, 8, view.h - 14, statusColor);
-        g.m_280488_(f_96547_, coords, view.w - f_96547_.m_92895_(coords) - 8, view.h - 14, TEXT);
+        g.drawString(font, statusMsg, 8, view.h - 14, statusColor);
+        g.drawString(font, coords, view.w - font.width(coords) - 8, view.h - 14, TEXT);
     }
 
     private void drawRunway2D(GuiGraphics g, double x1, double z1, double x2, double z2, int col, String label) {
@@ -475,7 +475,7 @@ public final class AirportPlannerScreen extends Screen {
         drawLine2D(g, x2 + px, z2 + pz, x2 - px, z2 - pz, col, 2);
         if (label != null) {
             int mx = view.px((x1 + x2) * 0.5), my = view.py((z1 + z2) * 0.5);
-            g.m_280488_(f_96547_, label, mx + 4, my - 10, col);
+            g.drawString(font, label, mx + 4, my - 10, col);
         }
     }
 
@@ -483,10 +483,10 @@ public final class AirportPlannerScreen extends Screen {
         int px = view.px(x), py = view.py(z);
         double hs = heavy ? 15.0 : 9.0;
         int r = Math.max(heavy ? 5 : 3, (int) Math.round(hs * view.scale));
-        g.m_280509_(px - r, py - r, px + r, py - r + 1, col);
-        g.m_280509_(px - r, py + r - 1, px + r, py + r, col);
-        g.m_280509_(px - r, py - r, px - r + 1, py + r, col);
-        g.m_280509_(px + r - 1, py - r, px + r, py + r, col);
+        g.fill(px - r, py - r, px + r, py - r + 1, col);
+        g.fill(px - r, py + r - 1, px + r, py + r, col);
+        g.fill(px - r, py - r, px - r + 1, py + r, col);
+        g.fill(px + r - 1, py - r, px + r, py + r, col);
         double rad = Math.toRadians(yaw);
         drawLine2D(g, x, z, x - Math.sin(rad) * (hs + 3.5), z + Math.cos(rad) * (hs + 3.5), 0xffeeff66, 2);
     }
@@ -495,16 +495,16 @@ public final class AirportPlannerScreen extends Screen {
         int x1 = view.px(minX), y1 = view.py(minZ), x2 = view.px(maxX), y2 = view.py(maxZ);
         if (x2 < x1) { int t = x1; x1 = x2; x2 = t; }
         if (y2 < y1) { int t = y1; y1 = y2; y2 = t; }
-        g.m_280509_(x1, y1, x2, y2, fill);
-        g.m_280509_(x1, y1, x2, y1 + 1, border);
-        g.m_280509_(x1, y2 - 1, x2, y2, border);
-        g.m_280509_(x1, y1, x1 + 1, y2, border);
-        g.m_280509_(x2 - 1, y1, x2, y2, border);
+        g.fill(x1, y1, x2, y2, fill);
+        g.fill(x1, y1, x2, y1 + 1, border);
+        g.fill(x1, y2 - 1, x2, y2, border);
+        g.fill(x1, y1, x1 + 1, y2, border);
+        g.fill(x2 - 1, y1, x2, y2, border);
     }
 
     private void drawNode2D(GuiGraphics g, double wx, double wz, int col) {
         int px = view.px(wx), py = view.py(wz);
-        g.m_280509_(px - 2, py - 2, px + 3, py + 3, col);
+        g.fill(px - 2, py - 2, px + 3, py + 3, col);
     }
 
     private void drawLine2D(GuiGraphics g, double x1, double z1, double x2, double z2, int col, int thick) {
@@ -514,7 +514,7 @@ public final class AirportPlannerScreen extends Screen {
         for (int i = 0; i <= steps; i++) {
             int x = ax + (bx - ax) * i / steps;
             int y = ay + (by - ay) * i / steps;
-            g.m_280509_(x - half, y - half, x + half + 1, y + half + 1, col);
+            g.fill(x - half, y - half, x + half + 1, y + half + 1, col);
         }
     }
 }

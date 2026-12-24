@@ -21,11 +21,11 @@ public class AircraftHudMixin {
     private void sbwAutoLand$onHudRender(VehicleEntity vehicle, Player player, ForgeGui gui,
                                          GuiGraphics gg, float partialTick, int screenWidth, int screenHeight,
                                          CallbackInfo ci) {
-        if (vehicle == null || !ClientAutoLandState.isActiveFor(vehicle.m_19879_())) {
+        if (vehicle == null || !ClientAutoLandState.isActiveFor(vehicle.getId())) {
             return;
         }
 
-        Font font = Minecraft.m_91087_().f_91062_;
+        Font font = Minecraft.getInstance().font;
         int phase = ClientAutoLandState.phase;
 
         int lampColor;
@@ -92,26 +92,26 @@ public class AircraftHudMixin {
                 ClientAutoLandState.crossErr,
                 ClientAutoLandState.altAboveRunway);
 
-        int textW = Math.max(font.m_92895_(line1), font.m_92895_(line2));
+        int textW = Math.max(font.width(line1), font.width(line2));
         int boxW = textW + 32;
         int boxH = 28;
         int x = (screenWidth - boxW) / 2;
         int y = 34;
 
-        gg.m_280509_(x, y, x + boxW, y + boxH, 0xB80E1412);
-        gg.m_280509_(x, y, x + boxW, y + 1, borderColor);
-        gg.m_280509_(x, y + boxH - 1, x + boxW, y + boxH, borderColor);
-        gg.m_280509_(x, y, x + 1, y + boxH, borderColor);
-        gg.m_280509_(x + wSafe(boxW), y, x + boxW, y + boxH, borderColor);
+        gg.fill(x, y, x + boxW, y + boxH, 0xB80E1412);
+        gg.fill(x, y, x + boxW, y + 1, borderColor);
+        gg.fill(x, y + boxH - 1, x + boxW, y + boxH, borderColor);
+        gg.fill(x, y, x + 1, y + boxH, borderColor);
+        gg.fill(x + wSafe(boxW), y, x + boxW, y + boxH, borderColor);
 
         int lx = x + 8;
         int ly = y + 9;
-        gg.m_280509_(lx - 1, ly - 1, lx + 11, ly + 11, (lampColor & 0x00FFFFFF) | 0x55000000);
-        gg.m_280509_(lx, ly, lx + 10, ly + 10, lampColor);
-        gg.m_280509_(lx + 2, ly + 2, lx + 5, ly + 5, 0xCCFFFFFF);
+        gg.fill(lx - 1, ly - 1, lx + 11, ly + 11, (lampColor & 0x00FFFFFF) | 0x55000000);
+        gg.fill(lx, ly, lx + 10, ly + 10, lampColor);
+        gg.fill(lx + 2, ly + 2, lx + 5, ly + 5, 0xCCFFFFFF);
 
-        gg.m_280488_(font, line1, x + 24, y + 5, (phase == AutoLandController.PHASE_ALIGNED) ? 0xFF80FF9E : 0xFFE8F5E9);
-        gg.m_280488_(font, line2, x + 24, y + 16, 0xFFB0BEC5);
+        gg.drawString(font, line1, x + 24, y + 5, (phase == AutoLandController.PHASE_ALIGNED) ? 0xFF80FF9E : 0xFFE8F5E9);
+        gg.drawString(font, line2, x + 24, y + 16, 0xFFB0BEC5);
     }
 
     private static int wSafe(int boxW) {

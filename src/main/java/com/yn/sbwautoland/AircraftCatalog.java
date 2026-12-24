@@ -156,7 +156,7 @@ public final class AircraftCatalog {
     }
 
     public static Aircraft identify(VehicleEntity vehicle) {
-        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(vehicle.m_6095_());
+        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(vehicle.getType());
         return id == null ? null : lookup(id.toString());
     }
 
@@ -171,8 +171,8 @@ public final class AircraftCatalog {
     }
 
     public static boolean requiresHeavyRunway(VehicleEntity vehicle) {
-        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(vehicle.m_6095_());
-        return id != null && requiresHeavyRunway(id.m_135815_());
+        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(vehicle.getType());
+        return id != null && requiresHeavyRunway(id.getPath());
     }
 
     private AircraftCatalog() {}

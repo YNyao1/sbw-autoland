@@ -26,7 +26,7 @@ import java.util.List;
  *  - Saved airports: softer translucent tint of the same zone colors
  */
 public final class AirportSurveyorClientRenderer {
-    private static final RenderType BEAM_TYPE = RenderType.m_110458_(
+    private static final RenderType BEAM_TYPE = RenderType.entityCutoutNoCull(
             new ResourceLocation("minecraft", "textures/misc/white.png"));
 
     private static volatile NetworkHandler.SurveyorSyncPacket state = null;
@@ -47,27 +47,27 @@ public final class AirportSurveyorClientRenderer {
 
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
-        Minecraft mc = Minecraft.m_91087_();
-        if (mc.f_91073_ == null || mc.f_91074_ == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) {
             state = null;
             return;
         }
-        boolean holdingSurveyor = mc.f_91074_.m_21205_().m_41720_() instanceof AirportSurveyorItem
-                || mc.f_91074_.m_21206_().m_41720_() instanceof AirportSurveyorItem;
-        boolean holdingPlanner = mc.f_91074_.m_21205_().m_41720_() instanceof AirportPlannerItem
-                || mc.f_91074_.m_21206_().m_41720_() instanceof AirportPlannerItem;
+        boolean holdingSurveyor = mc.player.getMainHandItem().getItem() instanceof AirportSurveyorItem
+                || mc.player.getOffhandItem().getItem() instanceof AirportSurveyorItem;
+        boolean holdingPlanner = mc.player.getMainHandItem().getItem() instanceof AirportPlannerItem
+                || mc.player.getOffhandItem().getItem() instanceof AirportPlannerItem;
         if (!holdingSurveyor && !holdingPlanner) return;
 
         NetworkHandler.SurveyorSyncPacket s = state;
         Camera camera = event.getCamera();
-        Vec3 cam = camera.m_90583_();
+        Vec3 cam = camera.getPosition();
         PoseStack pose = event.getPoseStack();
-        MultiBufferSource.BufferSource buffers = mc.m_91269_().m_110104_();
-        VertexConsumer vc = buffers.m_6299_(BEAM_TYPE);
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        VertexConsumer vc = buffers.getBuffer(BEAM_TYPE);
 
-        pose.m_85836_();
-        pose.m_85837_(-cam.f_82479_, -cam.f_82480_, -cam.f_82481_);
-        PoseStack.Pose entry = pose.m_85850_();
+        pose.pushPose();
+        pose.translate(-cam.x, -cam.y, -cam.z);
+        PoseStack.Pose entry = pose.last();
 
         if (s != null) {
             // 1. Runways — Gold (#FFCC00) for active session, soft amber for saved airports
@@ -98,35 +98,35 @@ public final class AirportSurveyorClientRenderer {
             // 4. Pending anchor markers & live rubber-band preview to crosshair target (surveyor only)
             Vec3 aim = null;
             if (holdingSurveyor) {
-                HitResult hr = mc.f_91077_;
-                if (hr instanceof BlockHitResult bhr && hr.m_6662_() == HitResult.Type.BLOCK) {
-                    Vec3 hp = bhr.m_82450_();
-                    aim = new Vec3(Math.floor(hp.f_82479_) + 0.5, hp.f_82480_, Math.floor(hp.f_82481_) + 0.5);
+                HitResult hr = mc.hitResult;
+                if (hr instanceof BlockHitResult bhr && hr.getType() == HitResult.Type.BLOCK) {
+                    Vec3 hp = bhr.getLocation();
+                    aim = new Vec3(Math.floor(hp.x) + 0.5, hp.y, Math.floor(hp.z) + 0.5);
                 }
             }
             if (s.hasRunwayStart()) {
                 drawPillar(vc, entry, s.rsx(), s.rsy(), s.rsz(), 6.0f, 0.30f, 1.0f, 0.92f, 0.25f, 0.95f);
                 if (holdingSurveyor && s.mode() == 0 && aim != null) {
-                    drawRunwayWireframe(vc, entry, s.rsx(), s.rsy(), s.rsz(), aim.f_82479_, s.rsy(), aim.f_82481_,
+                    drawRunwayWireframe(vc, entry, s.rsx(), s.rsy(), s.rsz(), aim.x, s.rsy(), aim.z,
                             12.0, 1.0f, 0.95f, 0.45f, 0.55f);
                 }
             }
             if (s.hasLastTaxi()) {
                 drawPillar(vc, entry, s.ltx(), s.lty(), s.ltz(), 4.5f, 0.24f, 0.80f, 0.97f, 1.0f, 0.95f);
                 if (holdingSurveyor && s.mode() == 1 && aim != null) {
-                    drawRibbon(vc, entry, s.ltx(), s.lty() + 0.4, s.ltz(), aim.f_82479_, aim.f_82480_ + 0.4, aim.f_82481_,
+                    drawRibbon(vc, entry, s.ltx(), s.lty() + 0.4, s.ltz(), aim.x, aim.y + 0.4, aim.z,
                             0.22f, 0.75f, 0.95f, 1.0f, 0.60f);
                 }
             }
             if (holdingSurveyor && (s.mode() == 2 || s.mode() == 3) && aim != null) {
                 boolean heavy = s.mode() == 3;
-                drawStandBox(vc, entry, aim.f_82479_, aim.f_82480_, aim.f_82481_, mc.f_91074_.m_146908_(),
+                drawStandBox(vc, entry, aim.x, aim.y, aim.z, mc.player.getYRot(),
                         heavy ? 15.0 : 9.0, heavy ? 0.35f : 0.45f, 1.0f, heavy ? 0.85f : 0.60f, 0.55f);
             }
         }
 
-        pose.m_85849_();
-        buffers.m_109912_(BEAM_TYPE);
+        pose.popPose();
+        buffers.endBatch(BEAM_TYPE);
     }
 
     private static void drawRunwayWireframe(VertexConsumer vc, PoseStack.Pose entry,
@@ -209,7 +209,7 @@ public final class AirportSurveyorClientRenderer {
                              float x3, float y3, float z3,
                              float x4, float y4, float z4,
                              float r, float g, float b, float a) {
-        int light = LightTexture.m_109885_(15, 15);
+        int light = LightTexture.pack(15, 15);
         // Front face
         v(vc, entry, x1, y1, z1, r, g, b, a, light);
         v(vc, entry, x2, y2, z2, r, g, b, a, light);
@@ -225,12 +225,12 @@ public final class AirportSurveyorClientRenderer {
     private static void v(VertexConsumer vc, PoseStack.Pose entry,
                           float x, float y, float z,
                           float r, float g, float b, float a, int light) {
-        vc.m_252986_(entry.m_252922_(), x, y, z)
-                .m_85950_(r, g, b, a)
-                .m_7421_(0.5f, 0.5f)
-                .m_86008_(OverlayTexture.f_118083_)
-                .m_85969_(light)
-                .m_252939_(entry.m_252943_(), 0f, 1f, 0f)
-                .m_5752_();
+        vc.vertex(entry.pose(), x, y, z)
+                .color(r, g, b, a)
+                .uv(0.5f, 0.5f)
+                .overlayCoords(OverlayTexture.NO_OVERLAY)
+                .uv2(light)
+                .normal(entry.normal(), 0f, 1f, 0f)
+                .endVertex();
     }
 }

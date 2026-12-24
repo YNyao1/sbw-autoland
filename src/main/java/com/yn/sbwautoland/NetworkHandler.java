@@ -19,8 +19,8 @@ public class NetworkHandler {
 
     private static final java.util.Map<ServerPlayer,java.util.Map<Class<?>,Long>> times=new java.util.WeakHashMap<>();
     private static boolean admit(ServerPlayer p,Object packet){
-        if(p==null || packet==null || p.m_5833_() || !p.m_6084_() || p.m_213877_())return false;
-        long now=p.m_284548_().m_46467_();
+        if(p==null || packet==null || p.isSpectator() || !p.isAlive() || p.isRemoved())return false;
+        long now=p.serverLevel().getGameTime();
         var seen=times.computeIfAbsent(p,k->new java.util.HashMap<>());
         int delay=packet instanceof MapSyncRequestPacket?5:2;
         if(now-seen.getOrDefault(packet.getClass(),-100L)<delay)return false;
@@ -31,7 +31,7 @@ public class NetworkHandler {
         return a!=null && (stand==-1 || stand>=0 && a.getHangar(stand)!=null);
     }
     private static boolean transport(ServerPlayer sp){
-        return sp.m_20202_() instanceof VehicleEntity v && AirdropManager.isC130Public(v)
+        return sp.getVehicle() instanceof VehicleEntity v && AirdropManager.isC130Public(v)
             && v.getNthEntity(0)==sp && !UnitRegistry.busy(v);
     }
     public static void register() {
@@ -206,13 +206,13 @@ public class NetworkHandler {
                                                java.util.List<Integer> loadedQ5Ids,
                                                java.util.List<FlyingBombSyncEntry> bombs) {
         if (CHANNEL != null) {
-            CHANNEL.send(PacketDistributor.DIMENSION.with(level::m_46472_), new KuangbiaoSyncPacket(cradles, loadedQ5Ids, bombs));
+            CHANNEL.send(PacketDistributor.DIMENSION.with(level::dimension), new KuangbiaoSyncPacket(cradles, loadedQ5Ids, bombs));
         }
     }
 
     public static void broadcastKuangbiaoDetonate(net.minecraft.server.level.ServerLevel level, double x, double burstY, double groundY, double z) {
         if (CHANNEL != null) {
-            CHANNEL.send(PacketDistributor.DIMENSION.with(level::m_46472_), new KuangbiaoDetonatePacket(x, burstY, groundY, z));
+            CHANNEL.send(PacketDistributor.DIMENSION.with(level::dimension), new KuangbiaoDetonatePacket(x, burstY, groundY, z));
         }
     }
 
@@ -347,8 +347,8 @@ public class NetworkHandler {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ServerPlayer player = ctx.getSender();
             if (player != null && msg.mode>=0 && msg.mode<=4 && (msg.mode==0 || airport(msg.airportIndex,msg.hangarIndex))) {
-                Entity e = player.m_9236_().m_6815_(msg.vehicleId);
-                if (e instanceof VehicleEntity vehicle && vehicle.m_146895_()==player && !UnitRegistry.busy(vehicle)) {
+                Entity e = player.level().getEntity(msg.vehicleId);
+                if (e instanceof VehicleEntity vehicle && vehicle.getFirstPassenger()==player && !UnitRegistry.busy(vehicle)) {
                     if (msg.mode == AutoLandController.MODE_OFF) {
                         AutoLandController.stop(vehicle, player, false);
                     } else {
@@ -384,7 +384,7 @@ public class NetworkHandler {
             buf.writeInt(msg.vehicleId);
             buf.writeInt(msg.mode);
             buf.writeInt(msg.phase);
-            buf.m_130070_(C2Wire.string(msg.airportName,128));
+            buf.writeUtf(C2Wire.string(msg.airportName,128));
             buf.writeFloat(msg.dist);
             buf.writeFloat(msg.cross);
             buf.writeFloat(msg.alt);
@@ -395,7 +395,7 @@ public class NetworkHandler {
                     buf.readInt(),
                     buf.readInt(),
                     buf.readInt(),
-                    buf.m_130136_(128),
+                    buf.readUtf(128),
                     C2Wire.finite(buf.readFloat()),
                     C2Wire.finite(buf.readFloat()),
                     C2Wire.finite(buf.readFloat())
@@ -460,10 +460,10 @@ public class NetworkHandler {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ServerPlayer player = ctx.getSender();
             if (C2Server.hasTool(player) && airport(msg.airportIndex,msg.hangarIndex) && msg.strikeMode>=-1 && msg.strikeMode<=10
-                && (msg.laser?player.m_21055_(ModItems.LASER_DESIGNATOR.get()):C2Server.hasMap(player))
-                && (msg.autoGroundY || msg.ty>=player.m_284548_().m_141937_() && msg.ty<player.m_284548_().m_151558_())) {
-                if (msg.laser && msg.strikeMode != AircraftCatalog.Q5_NUKE && player.m_9236_() instanceof net.minecraft.server.level.ServerLevel level
-                        && AutoLandController.hasOrbitMission(level,player.m_20148_())) {
+                && (msg.laser?player.isHolding(ModItems.LASER_DESIGNATOR.get()):C2Server.hasMap(player))
+                && (msg.autoGroundY || msg.ty>=player.serverLevel().getMinBuildHeight() && msg.ty<player.serverLevel().getMaxBuildHeight())) {
+                if (msg.laser && msg.strikeMode != AircraftCatalog.Q5_NUKE && player.level() instanceof net.minecraft.server.level.ServerLevel level
+                        && AutoLandController.hasOrbitMission(level,player.getUUID())) {
                     CasMissionManager.retarget(player, msg.tx, msg.tz);
                 } else {
                     CasMissionManager.requestStrike(player, msg.tx, msg.ty, msg.tz,
@@ -539,9 +539,9 @@ public class NetworkHandler {
             buf.writeInt(C2Wire.size(msg.hangarStates.length,256));
             for (int i = 0; i < msg.hangarStates.length; i++) {
                 buf.writeInt(msg.hangarStates[i]);
-                buf.m_130070_(C2Wire.string(msg.hangarAircraftNames[i],128));
+                buf.writeUtf(C2Wire.string(msg.hangarAircraftNames[i],128));
                 buf.writeInt(msg.hangarAircraftClasses[i]);
-                buf.m_130070_(C2Wire.string(msg.hangarAircraftKeys[i],128));
+                buf.writeUtf(C2Wire.string(msg.hangarAircraftKeys[i],128));
             }
             buf.writeBoolean(msg.hasActiveOrbitFormation);
         }
@@ -565,9 +565,9 @@ public class NetworkHandler {
             String[] keys = new String[h];
             for (int i = 0; i < h; i++) {
                 states[i] = buf.readInt();
-                names[i] = buf.m_130136_(128);
+                names[i] = buf.readUtf(128);
                 classes[i] = buf.readInt();
-                keys[i] = buf.m_130136_(128);
+                keys[i] = buf.readUtf(128);
             }
             return new MapTelemetryPacket(airportIndex, jets, states, names, classes, keys, buf.readBoolean());
         }
@@ -831,7 +831,7 @@ public class NetworkHandler {
             java.util.List<SurveyorTaxi> taxiways,
             java.util.List<SurveyorStand> stands) {
         public static void encode(PlannerSavePacket p, FriendlyByteBuf buf) {
-            buf.m_130070_(C2Wire.string(p.name == null ? "" : p.name, 64));
+            buf.writeUtf(C2Wire.string(p.name == null ? "" : p.name, 64));
             buf.writeBoolean(p.hasBounds);
             if (p.hasBounds) {
                 buf.writeDouble(p.minX); buf.writeDouble(p.minZ);
@@ -854,7 +854,7 @@ public class NetworkHandler {
             }
         }
         public static PlannerSavePacket decode(FriendlyByteBuf buf) {
-            String name = buf.m_130136_(64);
+            String name = buf.readUtf(64);
             boolean hasB = buf.readBoolean();
             double bMinX = hasB ? C2Wire.coord(buf.readDouble()) : 0;
             double bMinZ = hasB ? C2Wire.coord(buf.readDouble()) : 0;
@@ -883,16 +883,16 @@ public class NetworkHandler {
         public static void handle(PlannerSavePacket msg, Supplier<NetworkEvent.Context> ctx) {
             ServerPlayer sp = ctx.get().getSender();
             ctx.get().setPacketHandled(true);
-            if (sp == null || !sp.m_21055_(ModItems.AIRPORT_PLANNER.get())) return;
+            if (sp == null || !sp.isHolding(ModItems.AIRPORT_PLANNER.get())) return;
             if (!AirportSurveyorItem.hasEditPermission(sp)) {
-                sp.m_5661_(net.minecraft.network.chat.Component.m_237113_("§c[机场规划图] 需要 OP 权限（等级 2）才能保存服务器机场。"), false);
+                sp.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[机场规划图] 需要 OP 权限（等级 2）才能保存服务器机场。"), false);
                 return;
             }
             if (msg.runways.isEmpty() || msg.stands.isEmpty()) {
-                sp.m_5661_(net.minecraft.network.chat.Component.m_237113_("§c[机场规划图] 至少需要 1 条跑道和 1 个停机位。"), false);
+                sp.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[机场规划图] 至少需要 1 条跑道和 1 个停机位。"), false);
                 return;
             }
-            net.minecraft.server.level.ServerLevel level = sp.m_284548_();
+            net.minecraft.server.level.ServerLevel level = sp.serverLevel();
             AirportConfig.Airport ap = new AirportConfig.Airport();
             ap.name = (msg.name != null && !msg.name.isBlank()) ? msg.name.trim()
                     : ("规划机场-" + (AirportConfig.getAirports().size() + 1));
@@ -905,14 +905,14 @@ public class NetworkHandler {
             ap.straightLength = 300;
             ap.patternWidth = 180;
 
-            double fallbackY = Math.round(sp.m_20186_());
+            double fallbackY = Math.round(sp.getY());
             for (int i = 0; i < msg.runways.size(); i++) {
                 SurveyorRunway sr = msg.runways.get(i);
                 double len = Math.hypot(sr.x2 - sr.x1, sr.z2 - sr.z1);
                 if (len < 40.0) continue;
                 int gx = (int) Math.floor(sr.x1), gz = (int) Math.floor(sr.z1);
-                double gy = level.m_46805_(new net.minecraft.core.BlockPos(gx, (int) fallbackY, gz))
-                        ? level.m_6924_(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, gx, gz)
+                double gy = level.hasChunkAt(new net.minecraft.core.BlockPos(gx, (int) fallbackY, gz))
+                        ? level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, gx, gz)
                         : fallbackY;
                 float yaw = (float) Math.toDegrees(Math.atan2(-(sr.x2 - sr.x1), sr.z2 - sr.z1));
                 AirportConfig.Airport.Runway r = new AirportConfig.Airport.Runway();
@@ -931,7 +931,7 @@ public class NetworkHandler {
                 }
             }
             if (ap.runways.isEmpty()) {
-                sp.m_5661_(net.minecraft.network.chat.Component.m_237113_("§c[机场规划图] 没有长度 ≥40m 的有效跑道。"), false);
+                sp.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[机场规划图] 没有长度 ≥40m 的有效跑道。"), false);
                 return;
             }
             double[][] segs = new double[msg.taxiways.size()][];
@@ -964,12 +964,12 @@ public class NetworkHandler {
             } catch (RuntimeException ignored) {
             }
             if (analyzed && reachable == 0) {
-                sp.m_5661_(net.minecraft.network.chat.Component.m_237113_("§c[机场规划图] 校验失败：跑道与停机位未通过滑行道连通！请用滑行道连起来后再保存。"), false);
+                sp.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[机场规划图] 校验失败：跑道与停机位未通过滑行道连通！请用滑行道连起来后再保存。"), false);
                 return;
             }
             AirportConfig.putOrReplaceAirport(ap);
             AirportSurveyorItem.syncToClient(sp);
-            sp.m_5661_(net.minecraft.network.chat.Component.m_237113_(String.format(
+            sp.displayClientMessage(net.minecraft.network.chat.Component.literal(String.format(
                     "§a[机场规划图] ✅ 已保存机场「%s」：跑道 %d 条 · 滑行道 %d 段 · 停机位 %d 个（可达跑道 %d/%d）",
                     ap.name, ap.runways.size(), segs.length, ap.hangars.size(), reachable, ap.runways.size())), false);
         }

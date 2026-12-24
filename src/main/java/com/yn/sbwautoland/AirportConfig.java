@@ -44,7 +44,7 @@ public class AirportConfig {
     private static Path activeFile; // null until a world/server or explicit legacy load is bound
 
     public static Path worldAirportFile(MinecraftServer server) {
-        return server.m_129843_(LevelResource.f_78182_).resolve(WORLD_AIRPORTS_PATH);
+        return server.getWorldPath(LevelResource.ROOT).resolve(WORLD_AIRPORTS_PATH);
     }
 
     /** Bind airport storage to a world save and load it. New worlds start with an empty list. */

@@ -99,39 +99,39 @@ public final class TestFieldBuilder {
     // =========================================================================
 
     public static int listPresets(ServerPlayer player) {
-        player.m_213846_(Component.m_237113_("§6========== [交接17 · 多跑道与极端测试机场列表] =========="));
+        player.sendSystemMessage(Component.literal("§6========== [交接17 · 多跑道与极端测试机场列表] =========="));
         for (Preset p : Preset.values()) {
-            player.m_213846_(Component.m_237113_(String.format("§e/autoland testfield %-8s §f- %s", p.key, p.displayName)));
-            player.m_213846_(Component.m_237113_("  §7" + p.summary));
+            player.sendSystemMessage(Component.literal(String.format("§e/autoland testfield %-8s §f- %s", p.key, p.displayName)));
+            player.sendSystemMessage(Component.literal("  §7" + p.summary));
         }
-        player.m_213846_(Component.m_237113_("§a/autoland testfield all      §f- 一次性间隔 1800 格铺出全部 " + Preset.values().length + " 座机场并输出 /tp 坐标"));
-        player.m_213846_(Component.m_237113_("§c/autoland testfield hell     §f- 一次性铺出 5 座红队对抗地狱场 (bowtie/labyrinth/chaos/comb/phantom)"));
-        player.m_213846_(Component.m_237113_("§7(原有 /autoland testfield [180..450] 单跑道测试场依然保留)"));
+        player.sendSystemMessage(Component.literal("§a/autoland testfield all      §f- 一次性间隔 1800 格铺出全部 " + Preset.values().length + " 座机场并输出 /tp 坐标"));
+        player.sendSystemMessage(Component.literal("§c/autoland testfield hell     §f- 一次性铺出 5 座红队对抗地狱场 (bowtie/labyrinth/chaos/comb/phantom)"));
+        player.sendSystemMessage(Component.literal("§7(原有 /autoland testfield [180..450] 单跑道测试场依然保留)"));
         return 1;
     }
 
     public static int buildPreset(ServerPlayer player, String key) {
         Preset preset = Preset.byKey(key);
         if (preset == null) {
-            player.m_213846_(Component.m_237113_("§c未知测试机场预设: " + key + "，输入 /autoland testfield list 查看全部预设。"));
+            player.sendSystemMessage(Component.literal("§c未知测试机场预设: " + key + "，输入 /autoland testfield list 查看全部预设。"));
             return 0;
         }
-        ServerLevel level = player.m_284548_();
-        int ox = (int) Math.floor(player.m_20185_());
-        int oy = (int) Math.floor(player.m_20186_()) - 1;
-        int oz = (int) Math.floor(player.m_20189_()) + 160;
+        ServerLevel level = player.serverLevel();
+        int ox = (int) Math.floor(player.getX());
+        int oy = (int) Math.floor(player.getY()) - 1;
+        int oz = (int) Math.floor(player.getZ()) + 160;
         return buildAndAnnounce(player, level, preset, ox, oy, oz);
     }
 
     public static int buildAllPresets(ServerPlayer player) {
-        ServerLevel level = player.m_284548_();
-        int baseX = (int) Math.floor(player.m_20185_());
-        int oy = (int) Math.floor(player.m_20186_()) - 1;
-        int baseZ = (int) Math.floor(player.m_20189_()) + 180;
+        ServerLevel level = player.serverLevel();
+        int baseX = (int) Math.floor(player.getX());
+        int oy = (int) Math.floor(player.getY()) - 1;
+        int baseZ = (int) Math.floor(player.getZ()) + 180;
         int spacing = 1800;
 
         Preset[] all = Preset.values();
-        player.m_213846_(Component.m_237113_("§6[测试机场套件] 正在间隔 1800 格铺设全部 " + all.length + " 座简陋版测试机场（防五边航线互扰）..."));
+        player.sendSystemMessage(Component.literal("§6[测试机场套件] 正在间隔 1800 格铺设全部 " + all.length + " 座简陋版测试机场（防五边航线互扰）..."));
         for (int i = 0; i < all.length; i++) {
             int col = i % 4;
             int row = i / 4;
@@ -139,26 +139,26 @@ public final class TestFieldBuilder {
             int oz = baseZ + row * spacing;
             buildAndAnnounce(player, level, all[i], ox, oy, oz);
         }
-        player.m_213846_(Component.m_237113_("§a[测试机场套件] 全部 " + all.length + " 座机场已生成并注册到 sbw_autoland_airports.json！"));
+        player.sendSystemMessage(Component.literal("§a[测试机场套件] 全部 " + all.length + " 座机场已生成并注册到 sbw_autoland_airports.json！"));
         return 1;
     }
 
     public static int buildHellPresets(ServerPlayer player) {
-        ServerLevel level = player.m_284548_();
-        int baseX = (int) Math.floor(player.m_20185_());
-        int oy = (int) Math.floor(player.m_20186_()) - 1;
-        int baseZ = (int) Math.floor(player.m_20189_()) + 180;
+        ServerLevel level = player.serverLevel();
+        int baseX = (int) Math.floor(player.getX());
+        int oy = (int) Math.floor(player.getY()) - 1;
+        int baseZ = (int) Math.floor(player.getZ()) + 180;
         int spacing = 1800;
 
         Preset[] hell = {Preset.BOWTIE, Preset.LABYRINTH, Preset.CHAOS, Preset.COMB, Preset.PHANTOM,
                 Preset.CIRCUS, Preset.LADDER, Preset.RAZOR};
-        player.m_213846_(Component.m_237113_("§c[红队地狱测试套件] 正在间隔 1800 格铺设 5 座专治无敌的极限对抗机场..."));
+        player.sendSystemMessage(Component.literal("§c[红队地狱测试套件] 正在间隔 1800 格铺设 5 座专治无敌的极限对抗机场..."));
         for (int i = 0; i < hell.length; i++) {
             int col = i % 3;
             int row = i / 3;
             buildAndAnnounce(player, level, hell[i], baseX + col * spacing, oy, baseZ + row * spacing);
         }
-        player.m_213846_(Component.m_237113_("§c[红队地狱测试套件] 全部 5 座地狱场已就绪，祝你的调度器好运！"));
+        player.sendSystemMessage(Component.literal("§c[红队地狱测试套件] 全部 5 座地狱场已就绪，祝你的调度器好运！"));
         return 1;
     }
 
@@ -168,15 +168,15 @@ public final class TestFieldBuilder {
         AirportConfig.putOrReplaceAirport(spec.airport());
         int spawned = spawnFleet(level, spec);
 
-        if (!player.m_21055_(ModItems.TACTICAL_STRIKE_MAP.get())) {
-            player.m_36356_(new ItemStack(ModItems.TACTICAL_STRIKE_MAP.get()));
+        if (!player.isHolding(ModItems.TACTICAL_STRIKE_MAP.get())) {
+            player.addItem(new ItemStack(ModItems.TACTICAL_STRIKE_MAP.get()));
         }
 
-        player.m_213846_(Component.m_237113_(String.format(
+        player.sendSystemMessage(Component.literal(String.format(
                 "§a[%s] §f已生成 %d 条跑道 / %d 个机位 / 刷出 %d 架战机！ §e/tp %d %d %d",
                 preset.displayName, spec.airport().runways().size(), spec.stands().size(), spawned,
                 ox + 120, oy + 65, oz)));
-        player.m_213846_(Component.m_237113_("  §7" + preset.summary));
+        player.sendSystemMessage(Component.literal("  §7" + preset.summary));
         return 1;
     }
 
@@ -1168,15 +1168,15 @@ public final class TestFieldBuilder {
     // =========================================================================
 
     private static void paintSpec(ServerLevel level, PresetSpec spec, int oy) {
-        BlockState gray = Blocks.f_50526_.m_49966_();       // GRAY_CONCRETE (runway)
-        BlockState white = Blocks.f_50519_.m_49966_();      // WHITE_CONCRETE (markings)
-        BlockState black = Blocks.f_50534_.m_49966_();      // BLACK_CONCRETE (taxiway)
-        BlockState yellow = Blocks.f_50523_.m_49966_();     // YELLOW_CONCRETE (centerlines)
-        BlockState lightGray = Blocks.f_50527_.m_49966_();  // LIGHT_GRAY_CONCRETE (pads)
-        BlockState red = Blocks.f_50533_.m_49966_();        // RED_CONCRETE (banned/damaged)
-        BlockState orange = Blocks.f_50520_.m_49966_();     // ORANGE_CONCRETE (short/low-fuel)
-        BlockState blue = Blocks.f_50530_.m_49966_();       // BLUE_CONCRETE (heavy)
-        BlockState cyan = Blocks.f_50528_.m_49966_();       // CYAN_CONCRETE (super-long/return-loop)
+        BlockState gray = Blocks.WHITE_GLAZED_TERRACOTTA.defaultBlockState();       // GRAY_CONCRETE (runway)
+        BlockState white = Blocks.GREEN_CONCRETE_POWDER.defaultBlockState();      // WHITE_CONCRETE (markings)
+        BlockState black = Blocks.LIGHT_GRAY_GLAZED_TERRACOTTA.defaultBlockState();      // BLACK_CONCRETE (taxiway)
+        BlockState yellow = Blocks.GREEN_SHULKER_BOX.defaultBlockState();     // YELLOW_CONCRETE (centerlines)
+        BlockState lightGray = Blocks.ORANGE_GLAZED_TERRACOTTA.defaultBlockState();  // LIGHT_GRAY_CONCRETE (pads)
+        BlockState red = Blocks.GRAY_GLAZED_TERRACOTTA.defaultBlockState();        // RED_CONCRETE (banned/damaged)
+        BlockState orange = Blocks.PURPLE_SHULKER_BOX.defaultBlockState();     // ORANGE_CONCRETE (short/low-fuel)
+        BlockState blue = Blocks.YELLOW_GLAZED_TERRACOTTA.defaultBlockState();       // BLUE_CONCRETE (heavy)
+        BlockState cyan = Blocks.MAGENTA_GLAZED_TERRACOTTA.defaultBlockState();       // CYAN_CONCRETE (super-long/return-loop)
 
         // 1. Paint all taxiway segments first (so runways cleanly overlay intersections)
         if (spec.airport().customTaxiwaySegments != null) {
@@ -1307,11 +1307,11 @@ public final class TestFieldBuilder {
         for (StandSpec st : spec.stands()) {
             AirportConfig.Airport.Hangar h = st.hangar();
             EntityType<?> type = (st.role() == StandRole.HEAVY && heavyType != null) ? heavyType : lightType;
-            Entity e = type.m_20615_(level);
+            Entity e = type.create(level);
             if (!(e instanceof VehicleEntity v)) continue;
-            v.m_7678_(h.parkX, spec.airport().touchdownY + 0.5, h.parkZ, h.exitYaw, 0f);
-            v.m_146922_(h.exitYaw);
-            v.f_19859_ = h.exitYaw;
+            v.moveTo(h.parkX, spec.airport().touchdownY + 0.5, h.parkZ, h.exitYaw, 0f);
+            v.setYRot(h.exitYaw);
+            v.yRotO = h.exitYaw;
             v.setServerYaw(h.exitYaw);
             v.setGearUp(false);
             if (v.hasEnergyStorage()) {
@@ -1330,7 +1330,7 @@ public final class TestFieldBuilder {
                     v.setHealth(Math.max(5.0f, maxHp * 0.22f));
                 }
             }
-            if (level.m_7967_(v)) {
+            if (level.addFreshEntity(v)) {
                 count++;
             }
         }
@@ -1342,12 +1342,12 @@ public final class TestFieldBuilder {
     // =========================================================================
 
     public static int build(ServerPlayer player, int requestedLength) {
-        ServerLevel level = player.m_284548_();
+        ServerLevel level = player.serverLevel();
         int runwayLen = Math.max(180, Math.min(450, requestedLength));
 
-        int ox = (int) Math.floor(player.m_20185_());
-        int oy = (int) Math.floor(player.m_20186_()) - 1;
-        int oz = (int) Math.floor(player.m_20189_()) + 95; // Runway sits 95m south of player
+        int ox = (int) Math.floor(player.getX());
+        int oy = (int) Math.floor(player.getY()) - 1;
+        int oz = (int) Math.floor(player.getZ()) + 95; // Runway sits 95m south of player
 
         int endAX = ox;
         int endBX = ox + runwayLen + (runwayLen >= 260 ? 30 : 0);
@@ -1357,11 +1357,11 @@ public final class TestFieldBuilder {
         int retRunwayX = runwayLen >= 260 ? (touchdownX - 200) : (ox + (int) Math.round(runwayLen * 0.42));
         int retTwyX = retRunwayX - 50; // 45-deg forward exit for East->West landing
 
-        BlockState gray = Blocks.f_50526_.m_49966_();       // GRAY_CONCRETE (runway)
-        BlockState white = Blocks.f_50519_.m_49966_();      // WHITE_CONCRETE (markings)
-        BlockState black = Blocks.f_50534_.m_49966_();      // BLACK_CONCRETE (taxiway)
-        BlockState yellow = Blocks.f_50523_.m_49966_();     // YELLOW_CONCRETE (centerlines)
-        BlockState lightGray = Blocks.f_50527_.m_49966_();  // LIGHT_GRAY_CONCRETE (pads)
+        BlockState gray = Blocks.WHITE_GLAZED_TERRACOTTA.defaultBlockState();       // GRAY_CONCRETE (runway)
+        BlockState white = Blocks.GREEN_CONCRETE_POWDER.defaultBlockState();      // WHITE_CONCRETE (markings)
+        BlockState black = Blocks.LIGHT_GRAY_GLAZED_TERRACOTTA.defaultBlockState();      // BLACK_CONCRETE (taxiway)
+        BlockState yellow = Blocks.GREEN_SHULKER_BOX.defaultBlockState();     // YELLOW_CONCRETE (centerlines)
+        BlockState lightGray = Blocks.ORANGE_GLAZED_TERRACOTTA.defaultBlockState();  // LIGHT_GRAY_CONCRETE (pads)
 
         fillRect(level, endAX - 15, endBX + 15, oz - 12, oz + 12, oy, gray);
         for (int x = endAX + 8; x <= endBX - 8; x++) {
@@ -1462,16 +1462,16 @@ public final class TestFieldBuilder {
 
         int spawned = spawnJets(level, ap);
 
-        if (!player.m_21055_(ModItems.TACTICAL_STRIKE_MAP.get())) {
-            player.m_36356_(new ItemStack(ModItems.TACTICAL_STRIKE_MAP.get()));
+        if (!player.isHolding(ModItems.TACTICAL_STRIKE_MAP.get())) {
+            player.addItem(new ItemStack(ModItems.TACTICAL_STRIKE_MAP.get()));
         }
 
         boolean pingPongEnabled = RunwayTower.canOppositePrePosition(
                 RunwayTower.computeTargetRollDist(runwayLen, false), false, false, runwayLen);
-        player.m_213846_(Component.m_237113_(String.format(
+        player.sendSystemMessage(Component.literal(String.format(
                 "§a[极限测试场] 已生成 %dm 单跑道简陋机场（西头 X=%d / 东头 X=%d / 45°脱离 X=%d），刷出 %d 架战机！",
                 runwayLen, endAX, endBX, retRunwayX, spawned)));
-        player.m_213846_(Component.m_237113_(pingPongEnabled
+        player.sendSystemMessage(Component.literal(pingPongEnabled
                 ? "§b[调度模式] §e乒乓交替预落位已自动开启（西5 + 东5）§7 · 打开手里【战术空袭地图】框选10架点击远处目标即可开测！"
                 : "§6[调度模式] §c短跑道安全门禁触发：已自动退化为单机清空保守模式§7 · 打开【战术空袭地图】即可对比测试！"));
         return 1;
@@ -1482,17 +1482,17 @@ public final class TestFieldBuilder {
         if (jetType == null) return 0;
         int count = 0;
         for (AirportConfig.Airport.Hangar h : ap.hangars) {
-            Entity e = jetType.m_20615_(level);
+            Entity e = jetType.create(level);
             if (!(e instanceof VehicleEntity v)) continue;
-            v.m_7678_(h.parkX, ap.touchdownY + 0.5, h.parkZ, h.exitYaw, 0f);
-            v.m_146922_(h.exitYaw);
-            v.f_19859_ = h.exitYaw;
+            v.moveTo(h.parkX, ap.touchdownY + 0.5, h.parkZ, h.exitYaw, 0f);
+            v.setYRot(h.exitYaw);
+            v.yRotO = h.exitYaw;
             v.setServerYaw(h.exitYaw);
             v.setGearUp(false);
             if (v.hasEnergyStorage()) {
                 v.setEnergy(v.getMaxEnergy());
             }
-            if (level.m_7967_(v)) {
+            if (level.addFreshEntity(v)) {
                 count++;
             }
         }
@@ -1528,7 +1528,7 @@ public final class TestFieldBuilder {
         }
         // Fallback: scan registry for any bomber/gunship in AircraftCatalog
         for (ResourceLocation key : ForgeRegistries.ENTITY_TYPES.getKeys()) {
-            String path = key.m_135815_().toLowerCase(Locale.ROOT);
+            String path = key.getPath().toLowerCase(Locale.ROOT);
             if (path.contains("b52") || path.contains("b_2") || path.contains("b-2") || path.contains("ac_130") || path.contains("ac130")) {
                 EntityType<?> t = ForgeRegistries.ENTITY_TYPES.getValue(key);
                 if (t != null) return t;
@@ -1543,13 +1543,13 @@ public final class TestFieldBuilder {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int x = lx; x <= hx; x++) {
             for (int z = lz; z <= hz; z++) {
-                pos.m_122178_(x, y, z);
-                level.m_7731_(pos, state, 2);
+                pos.set(x, y, z);
+                level.setBlock(pos, state, 2);
             }
         }
     }
 
     private static void set(ServerLevel level, int x, int y, int z, BlockState state) {
-        level.m_7731_(new BlockPos(x, y, z), state, 2);
+        level.setBlock(new BlockPos(x, y, z), state, 2);
     }
 }

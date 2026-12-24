@@ -30,28 +30,28 @@ public final class TacticalStrikeMapScreen extends Screen {
 
     public TacticalStrikeMapScreen(){this(null);}
     private TacticalStrikeMapScreen(C2DisplayEntity b){
-        super(Component.m_237113_("联合战术调度台"));
-        source=b==null?HAND:b.m_58899_().m_121878_();
+        super(Component.literal("联合战术调度台"));
+        source=b==null?HAND:b.getBlockPos().asLong();
         if(b==null){
-            var player=Minecraft.m_91087_().f_91074_;
-            homeX=player.m_20185_();homeZ=player.m_20189_();span=1500;
+            var player=Minecraft.getInstance().player;
+            homeX=player.getX();homeZ=player.getZ();span=1500;
         }else{homeX=b.x;homeZ=b.z;span=b.span;global=b.global;}
     }
-    static void open(C2DisplayEntity b){Minecraft.m_91087_().m_91152_(new TacticalStrikeMapScreen(b));}
-    @Override protected void m_7856_(){
-        view=new C2Plot(f_96543_,f_96544_,homeX,homeZ,span);
+    static void open(C2DisplayEntity b){Minecraft.getInstance().setScreen(new TacticalStrikeMapScreen(b));}
+    @Override protected void init(){
+        view=new C2Plot(width,height,homeX,homeZ,span);
         menu.clear();
         C2Client.lastWatch=-100;
         C2Client.interact(source);
     }
-    @Override public boolean m_7043_(){return false;}
+    @Override public boolean isPauseScreen(){return false;}
     private void cancel(){
-        if(!armKey.isEmpty() && Minecraft.m_91087_().f_91074_!=null)
+        if(!armKey.isEmpty() && Minecraft.getInstance().player!=null)
             C2Client.send(Op.CANCEL,source,0,0,0,List.of());
         armKey="";confirming=false;awaitingBombEnd=false;menu.clear();box=drag=right=false;
     }
-    @Override public void m_7861_(){cancel();}
-    @Override public void m_86600_(){
+    @Override public void removed(){cancel();}
+    @Override public void tick(){
         C2Client.interact(source);
         if(!armKey.isEmpty()){
             if(confirming && selection().stream().anyMatch(Row::active)){armKey="";confirming=false;menu.clear();}
@@ -92,7 +92,7 @@ public final class TacticalStrikeMapScreen extends Screen {
         pinned=id;lastClick=C2Client.clock;selected.clear();
         for(Row r:list)selected.add(r.id());
     }
-    @Override public boolean m_7933_(int key,int scan,int mods){
+    @Override public boolean keyPressed(int key,int scan,int mods){
         if((!menu.isEmpty() || !armKey.isEmpty()) && key!=256)return true;
         if(key>=49 && key<=57){
             var ids=List.copyOf(groups().keySet());
@@ -102,9 +102,9 @@ public final class TacticalStrikeMapScreen extends Screen {
         if(key==256 && (!menu.isEmpty() || !armKey.isEmpty() || awaitingBombEnd)){cancel();return true;}
         if(key==256 && pinned!=null){pinned=follow=null;selected.clear();return true;}
         if(key==71){camera(global?Op.LOCAL:Op.GLOBAL);return true;}
-        return super.m_7933_(key,scan,mods);
+        return super.keyPressed(key,scan,mods);
     }
-    @Override public boolean m_6375_(double x,double y,int button){
+    @Override public boolean mouseClicked(double x,double y,int button){
         if(awaitingBombEnd){
             if(button==0){
                 List<Pick> picks=selection().stream().map(Row::pick).toList();
@@ -147,7 +147,7 @@ public final class TacticalStrikeMapScreen extends Screen {
             i++;
         }
         if(overlay(x,y))return true;
-        box=m_96638_();
+        box=hasShiftDown();
         if(!box){
             Row r=hit(x,y);
             if(r!=null){selected.clear();pinned=follow=null;selected.add(r.id());}
@@ -155,12 +155,12 @@ public final class TacticalStrikeMapScreen extends Screen {
         }
         return true;
     }
-    @Override public boolean m_7979_(double x,double y,int button,double dx,double dy){
+    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
         if(!menu.isEmpty()||!armKey.isEmpty())return true;
         if(drag && button==0){global=false;follow=null;view.x-=dx/view.scale;view.z-=dy/view.scale;}
         return true;
     }
-    @Override public boolean m_6348_(double x,double y,int button){
+    @Override public boolean mouseReleased(double x,double y,int button){
         if(!menu.isEmpty()||!armKey.isEmpty()){box=drag=right=false;return true;}
         if(button==1 && right){
             right=false;
@@ -180,7 +180,7 @@ public final class TacticalStrikeMapScreen extends Screen {
         }
         return true;
     }
-    @Override public boolean m_6050_(double x,double y,double delta){
+    @Override public boolean mouseScrolled(double x,double y,double delta){
         if(!menu.isEmpty()||!armKey.isEmpty()||overlay(x,y))return true;
         follow=null;double u=view.wx(x),v=view.wz(y);
         global=false;
@@ -246,39 +246,39 @@ public final class TacticalStrikeMapScreen extends Screen {
         if(op==Op.ARM){C2Client.armed=false;C2Client.permit=NONE;C2Client.notify("等待服务器复核");armed=C2Client.clock;armKey=picks.toString();}
         else if(op==Op.CONFIRM)confirming=true;else armKey="";
     }
-    @Override public void m_88315_(GuiGraphics g,int mx,int my,float partial){
+    @Override public void render(GuiGraphics g,int mx,int my,float partial){
         int w=view.w,h=view.h;
         view.render(new Draw(){
-            public void rect(int x,int y,int a,int b,int c){g.m_280509_(x,y,x+a,y+b,c);}
+            public void rect(int x,int y,int a,int b,int c){g.fill(x,y,x+a,y+b,c);}
             public void label(String s,int x,int y,int c){text(g,s,x,y,c);}
             public void image(ResourceLocation id,int x,int y,int size,int width,int height){
-                g.m_280163_(id,x,y,0f,0f,size,size,size,size);
+                g.blit(id,x,y,0f,0f,size,size,size,size);
             }
         },selected,pinned);
         if(box){
-            g.m_280509_((int)startX,(int)startY,mx,my,0x4435d4e8);
-            g.m_280509_((int)startX,(int)startY,mx,(int)startY+1,CYAN);
-            g.m_280509_((int)startX,my,mx,my+1,CYAN);
+            g.fill((int)startX,(int)startY,mx,my,0x4435d4e8);
+            g.fill((int)startX,(int)startY,mx,(int)startY+1,CYAN);
+            g.fill((int)startX,my,mx,my+1,CYAN);
         }
-        g.m_280509_(0,0,w,21,INK);g.m_280509_(0,20,w,21,CYAN);
+        g.fill(0,0,w,21,INK);g.fill(0,20,w,21,CYAN);
         text(g,"C2  /  联合战术调度台    "+(source==HAND?"手持":"巨幕")+"    已选 "+selected.size(),9,6,TEXT);
         int exX1=w-170,exX2=w-80;
         boolean ex=C2Client.extremeMode;
         int exBorder=ex?0xffff8c24:0xff2e6b7a;
         int exFill=ex?0xff3d1c06:(mx>=exX1 && mx<=exX2 && my>=2 && my<=18?PANEL:0xff0a1d28);
-        g.m_280509_(exX1,3,exX2,18,exBorder);
-        g.m_280509_(exX1+1,4,exX2-1,17,exFill);
+        g.fill(exX1,3,exX2,18,exBorder);
+        g.fill(exX1+1,4,exX2-1,17,exFill);
         String exLabel=ex?"⚡ 极限模式":"调度: 标准";
-        text(g,exLabel,(exX1+exX2)/2-f_96547_.m_92895_(exLabel)/2,7,ex?GOLD:CYAN);
+        text(g,exLabel,(exX1+exX2)/2-font.width(exLabel)/2,7,ex?GOLD:CYAN);
         text(g,global?"[G] 战区":"[G] 全域",w-64,6,CYAN);
-        g.m_280509_(0,h-17,w,h,INK);
+        g.fill(0,h-17,w,h,INK);
         text(g,"X "+(int)view.wx(mx)+"   Z "+(int)view.wz(my)+"    Shift 框选   右键指令",8,h-13,MUTED);
         int i=0;
         for(var group:groups().entrySet()){
             if(i>=9)break;
             int y=h-36-i*17;
             boolean lit=group.getKey().equals(pinned);
-            g.m_280509_(w-105,y,w-5,y+15,lit?0xff135969:INK);
+            g.fill(w-105,y,w-5,y+15,lit?0xff135969:INK);
             text(g,shortcut(group.getKey())+"  /  "+number(group.getKey())+"   ×"+group.getValue().size(),w-99,y+3,lit?GOLD:CYAN);
             i++;
         }
@@ -286,7 +286,7 @@ public final class TacticalStrikeMapScreen extends Screen {
         if(card==null && selected.size()==1)card=C2Client.rows.get(selected.iterator().next());
         cardVisible=card!=null;
         if(card!=null){
-            g.m_280509_(6,28,Math.min(235,w),69,0xe60a1b2a);
+            g.fill(6,28,Math.min(235,w),69,0xe60a1b2a);
             text(g,card.label()+(C2Policy.writable(card.kind())?"":"   只读"),12,33,color(card));
             text(g,card.state(),12,45,TEXT);
             text(g,"X "+(int)card.x()+"  Z "+(int)card.z()+"  Y "+(card.located()?Integer.toString((int)card.y()):"未知"),12,57,MUTED);
@@ -303,24 +303,24 @@ public final class TacticalStrikeMapScreen extends Screen {
             int steps=Math.max(8,(int)(Math.hypot(mx-ax,my-ay)/6));
             for(int k=0;k<=steps;k++){
                 int px=ax+(mx-ax)*k/steps,py=ay+(my-ay)*k/steps;
-                g.m_280509_(px-1,py-1,px+2,py+2,GOLD);
+                g.fill(px-1,py-1,px+2,py+2,GOLD);
             }
             text(g,"A 起点",ax+6,ay-8,GOLD);
             text(g,"点击设定 B 终点",mx+8,my-8,GOLD);
         }
         if(!menu.isEmpty()){
-            g.m_280509_(cx-26,cy-10,cx+26,cy+10,INK);
+            g.fill(cx-26,cy-10,cx+26,cy+10,INK);
             if(armKey.isEmpty())text(g,"指令",cx-10,cy-4,CYAN);
             else text(g,"X "+(int)tx+"  Z "+(int)tz,cx-42,cy-4,GOLD);
             for(var s:menu){
                 int color=(s.action==Op.ARM || s.action==Op.CONFIRM || s.action==Op.SEARCH_DESTROY)?0xffff736d
                         :(s.action==Op.BOMB_LINE || s.action==Op.SET_LEADER)?GOLD
                         :(s.action==Op.RECON)?0xffc084fc:CYAN;
-                g.m_280509_(s.x-36,s.y-10,s.x+36,s.y+10,color);
-                g.m_280509_(s.x-35,s.y-9,s.x+35,s.y+9,Math.abs(mx-s.x)<36 && Math.abs(my-s.y)<10?PANEL:INK);
-                text(g,s.label,s.x-f_96547_.m_92895_(s.label)/2,s.y-4,color);
+                g.fill(s.x-36,s.y-10,s.x+36,s.y+10,color);
+                g.fill(s.x-35,s.y-9,s.x+35,s.y+9,Math.abs(mx-s.x)<36 && Math.abs(my-s.y)<10?PANEL:INK);
+                text(g,s.label,s.x-font.width(s.label)/2,s.y-4,color);
             }
         }
     }
-    private void text(GuiGraphics g,String s,int x,int y,int c){g.m_280488_(f_96547_,s,x,y,c);}
+    private void text(GuiGraphics g,String s,int x,int y,int c){g.drawString(font,s,x,y,c);}
 }

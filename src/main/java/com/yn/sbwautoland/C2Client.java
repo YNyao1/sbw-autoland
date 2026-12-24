@@ -20,7 +20,7 @@ final class C2Client {
     static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
         clock++;
-        var level=Minecraft.m_91087_().f_91073_;
+        var level=Minecraft.getInstance().level;
         if(current!=level){
             current=level;armed=false;extremeMode=false;permit=NONE;acknowledged=0;rows.clear();notice="";revision=0;lastWatch=-100;
             watches.clear();

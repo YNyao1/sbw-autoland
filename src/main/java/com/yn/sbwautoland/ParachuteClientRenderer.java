@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 客户端 3D 军用降落伞渲染器（单兵圆伞 + 重装步战车三联主伞）。
  */
 public class ParachuteClientRenderer {
-    private static final RenderType CHUTE_RENDER_TYPE = RenderType.m_110458_(
+    private static final RenderType CHUTE_RENDER_TYPE = RenderType.entityCutoutNoCull(
             new ResourceLocation("minecraft", "textures/misc/white.png"));
     private static final Map<Integer, NetworkHandler.ChuteEntry> CLIENT_CHUTES = new ConcurrentHashMap<>();
 
@@ -39,12 +39,12 @@ public class ParachuteClientRenderer {
 
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        Minecraft mc = Minecraft.m_91087_();
-        if (mc.f_91073_ == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) {
             CLIENT_CHUTES.clear();
             return;
         }
-        for (Entity entity : mc.f_91073_.m_104735_()) {
+        for (Entity entity : mc.level.entitiesForRendering()) {
             AirdropManager.alignClientCargo(entity);
         }
     }
@@ -53,27 +53,27 @@ public class ParachuteClientRenderer {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) return;
         if (CLIENT_CHUTES.isEmpty()) return;
 
-        Minecraft mc = Minecraft.m_91087_();
-        if (mc.f_91073_ == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
 
         Camera camera = event.getCamera();
-        Vec3 camPos = camera.m_90583_();
+        Vec3 camPos = camera.getPosition();
         float pt = event.getPartialTick();
         PoseStack poseStack = event.getPoseStack();
-        MultiBufferSource.BufferSource buffers = mc.m_91269_().m_110104_();
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
 
-        float timeSec = (mc.f_91073_.m_46467_() + pt) * 0.05f;
+        float timeSec = (mc.level.getGameTime() + pt) * 0.05f;
 
         for (NetworkHandler.ChuteEntry chute : CLIENT_CHUTES.values()) {
-            Entity e = mc.f_91073_.m_6815_(chute.entityId());
-            if (e == null || !e.m_6084_()) continue;
+            Entity e = mc.level.getEntity(chute.entityId());
+            if (e == null || !e.isAlive()) continue;
 
-            double ex = Mth.m_14139_(pt, e.f_19790_, e.m_20185_());
-            double ey = Mth.m_14139_(pt, e.f_19791_, e.m_20186_());
-            double ez = Mth.m_14139_(pt, e.f_19792_, e.m_20189_());
+            double ex = Mth.lerp(pt, e.xOld, e.getX());
+            double ey = Mth.lerp(pt, e.yOld, e.getY());
+            double ez = Mth.lerp(pt, e.zOld, e.getZ());
 
-            poseStack.m_85836_();
-            poseStack.m_85837_(ex - camPos.f_82479_, ey - camPos.f_82480_, ez - camPos.f_82481_);
+            poseStack.pushPose();
+            poseStack.translate(ex - camPos.x, ey - camPos.y, ez - camPos.z);
 
             float scale = chute.openProgress();
             float swayX = (float) Math.sin(timeSec * 1.9 + chute.entityId()) * 0.18f;
@@ -82,13 +82,13 @@ public class ParachuteClientRenderer {
             if (chute.chuteType() == AirdropManager.CHUTE_HEAVY_TRIPLE) {
                 renderHeavyTripleChutes(poseStack, buffers, scale, swayX, swayZ);
             } else if (chute.chuteType() == AirdropManager.CHUTE_SINGLE) {
-                renderSingleTroopChute(poseStack, buffers, scale, swayX, swayZ, e.m_20206_() * 0.85f);
+                renderSingleTroopChute(poseStack, buffers, scale, swayX, swayZ, e.getBbHeight() * 0.85f);
             }
 
-            poseStack.m_85849_();
+            poseStack.popPose();
         }
 
-        buffers.m_109912_(CHUTE_RENDER_TYPE);
+        buffers.endBatch(CHUTE_RENDER_TYPE);
     }
 
     /** 单兵圆顶军用伞（女仆/伞兵） */
@@ -128,8 +128,8 @@ public class ParachuteClientRenderer {
     private static void drawDomeCanopy(PoseStack poseStack, MultiBufferSource.BufferSource buffers,
                                        float cx, float baseY, float cz,
                                        float radius, float height, int segments, boolean heavy) {
-        VertexConsumer vc = buffers.m_6299_(CHUTE_RENDER_TYPE);
-        PoseStack.Pose pose = poseStack.m_85850_();
+        VertexConsumer vc = buffers.getBuffer(CHUTE_RENDER_TYPE);
+        PoseStack.Pose pose = poseStack.last();
 
         float midR = radius * 0.64f;
         float midY = baseY + height * 0.72f;
@@ -189,21 +189,21 @@ public class ParachuteClientRenderer {
     private static void canopyVertex(VertexConsumer vc, PoseStack.Pose pose,
                                      float x, float y, float z, float u, float v,
                                      int r, int g, int b, int a, Vector3f normal) {
-        vc.m_252986_(pose.m_252922_(), x, y, z)
-                .m_6122_(r, g, b, a)
-                .m_7421_(u, v)
-                .m_86008_(OverlayTexture.f_118083_)
-                .m_85969_(LightTexture.f_173040_)
-                .m_252939_(pose.m_252943_(), normal.x, normal.y, normal.z)
-                .m_5752_();
+        vc.vertex(pose.pose(), x, y, z)
+                .color(r, g, b, a)
+                .uv(u, v)
+                .overlayCoords(OverlayTexture.NO_OVERLAY)
+                .uv2(LightTexture.FULL_BRIGHT)
+                .normal(pose.normal(), normal.x, normal.y, normal.z)
+                .endVertex();
     }
 
     /** 交叉的细带组成伞绳，与伞篷共用实体深度缓冲和渲染目标。 */
     private static void drawRiggingLines(PoseStack poseStack, MultiBufferSource.BufferSource buffers,
                                          float cx, float baseY, float cz, float radius, int lines,
                                          float ax, float ay, float az) {
-        VertexConsumer vc = buffers.m_6299_(CHUTE_RENDER_TYPE);
-        PoseStack.Pose pose = poseStack.m_85850_();
+        VertexConsumer vc = buffers.getBuffer(CHUTE_RENDER_TYPE);
+        PoseStack.Pose pose = poseStack.last();
         for (int i = 0; i < lines; i++) {
             double ang = (Math.PI * 2.0 * i) / lines;
             float ex = cx + (float) Math.cos(ang) * radius;

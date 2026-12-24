@@ -41,12 +41,12 @@ final class TacticalAttackManager {
                                 Vec3 endTarget, int bombsPerBomber) {
         if (formationId == null || mode == null || mode == TacticalAttackEngine.TacticMode.NONE
                 || airport == null || center == null) return;
-        double ex = endTarget != null ? endTarget.f_82479_ : center.f_82479_ + 200.0;
-        double ez = endTarget != null ? endTarget.f_82481_ : center.f_82481_;
+        double ex = endTarget != null ? endTarget.x : center.x + 200.0;
+        double ez = endTarget != null ? endTarget.z : center.z;
         ENGINE.register(
                 formationId, mode,
                 airport.touchdownX, airport.touchdownZ,
-                center.f_82479_, center.f_82480_, center.f_82481_,
+                center.x, center.y, center.z,
                 radius > 0 ? radius : 180.0,
                 ex, ez, bombsPerBomber > 0 ? bombsPerBomber : 10
         );
@@ -65,7 +65,7 @@ final class TacticalAttackManager {
 
     static void moveZone(UUID formationId, Vec3 newCenter) {
         if (formationId == null || newCenter == null) return;
-        ENGINE.moveZone(formationId, newCenter.f_82479_, newCenter.f_82480_, newCenter.f_82481_);
+        ENGINE.moveZone(formationId, newCenter.x, newCenter.y, newCenter.z);
         ANNOUNCED_AIR_SUP.remove(formationId);
         ANNOUNCED_AREA_CLEAR.remove(formationId);
     }
@@ -92,8 +92,8 @@ final class TacticalAttackManager {
     static void tick(VehicleEntity vehicle, AutoLandController.Task task) {
         vehicle.setGearUp(true);
         if (task.mode == AutoLandController.MODE_AIRDROP_SORTIE) {
-            vehicle.m_20331_(true);
-            vehicle.m_183634_();
+            vehicle.setInvulnerable(true);
+            vehicle.resetFallDistance();
         }
         task.stageTicks++;
 
@@ -110,7 +110,7 @@ final class TacticalAttackManager {
             return;
         }
 
-        long now = task.missionLevel.m_46467_();
+        long now = task.missionLevel.getGameTime();
         Map<UUID, TacticalAttackEngine.ActionCommand> actions = evaluateIfNeeded(task.missionLevel, mission, now);
         TacticalAttackEngine.ActionCommand act = actions.get(task.aircraftId);
         if (act == null) {
@@ -121,13 +121,13 @@ final class TacticalAttackManager {
         // One-shot tactical status broadcasts
         ServerPlayer cmd = commanderOf(vehicle, task);
         if (mission.airSuperiorityConfirmed && ANNOUNCED_AIR_SUP.add(task.formationId) && cmd != null) {
-            cmd.m_5661_(Component.m_237113_("§b[蓝圈空优] ✅ 目标空域已清空，空优已确立！可安全派出二线对地机群。"), false);
+            cmd.displayClientMessage(Component.literal("§b[蓝圈空优] ✅ 目标空域已清空，空优已确立！可安全派出二线对地机群。"), false);
         }
         if (mission.areaCleared && ANNOUNCED_AREA_CLEAR.add(task.formationId) && cmd != null) {
-            cmd.m_5661_(Component.m_237113_("§a[红圈清剿] ✅ 区域已肃清（AREA CLEAR），编队自动返航归建！"), false);
+            cmd.displayClientMessage(Component.literal("§a[红圈清剿] ✅ 区域已肃清（AREA CLEAR），编队自动返航归建！"), false);
         }
         if (mission.airdropSplitTriggered && ANNOUNCED_SPLIT.add(task.formationId) && cmd != null) {
-            cmd.m_5661_(Component.m_237113_("§b[空投护航] ✈ 投送完毕，护航编队已自动分流（返航护送 + 战区留守保空优）！"), false);
+            cmd.displayClientMessage(Component.literal("§b[空投护航] ✈ 投送完毕，护航编队已自动分流（返航护送 + 战区留守保空优）！"), false);
         }
 
         if (act.decoyFlares() && task.stageTicks % 6 == 0) {
@@ -138,7 +138,7 @@ final class TacticalAttackManager {
             AirdropManager.setC130Hatch(vehicle, true);
             task.airdropDropTriggered = AirdropManager.triggerAirdropForPlane(vehicle, task.commanderUuid);
             if (cmd != null) {
-                cmd.m_5661_(Component.m_237113_("§a[C-130集群空投] 🟢 错开落点绿灯亮起，正在投放重装步战车！"), false);
+                cmd.displayClientMessage(Component.literal("§a[C-130集群空投] 🟢 错开落点绿灯亮起，正在投放重装步战车！"), false);
             }
         }
 
@@ -181,17 +181,17 @@ final class TacticalAttackManager {
         List<TacticalAttackEngine.AircraftState> states = new ArrayList<>(peers.size());
         for (AutoLandController.Task pt : peers) {
             if (pt.returnToBase || pt.recallRequested) continue;
-            if (!(level.m_8791_(pt.aircraftId) instanceof VehicleEntity pv) || !pv.m_6084_() || pv.isWreck()) continue;
+            if (!(level.getEntity(pt.aircraftId) instanceof VehicleEntity pv) || !pv.isAlive() || pv.isWreck()) continue;
             AerialFormationEngine.Role role = classifyRole(pt);
-            Vec3 vel = pv.m_20184_();
+            Vec3 vel = pv.getDeltaMovement();
             double fuelFrac = pv.hasEnergyStorage() && pv.getMaxEnergy() > 0
                     ? Math.max(0.0, Math.min(1.0, (double) pv.getEnergy() / pv.getMaxEnergy())) : 1.0;
             boolean dropped = pt.mode == AutoLandController.MODE_AIRDROP_SORTIE && pt.airdropDropTriggered
                     && !AirdropManager.isDropSequenceActive(pv);
             states.add(new TacticalAttackEngine.AircraftState(
                     pt.aircraftId, pt.formationSlot, role,
-                    pv.m_20185_(), pv.m_20186_(), pv.m_20189_(),
-                    vel.f_82479_, vel.f_82481_, pv.m_146908_(),
+                    pv.getX(), pv.getY(), pv.getZ(),
+                    vel.x, vel.z, pv.getYRot(),
                     pt.quota.rounds, fuelFrac, dropped
             ));
         }
@@ -212,33 +212,33 @@ final class TacticalAttackManager {
                 mission.centerX - scanR, mission.centerY - 40, mission.centerZ - scanR,
                 mission.centerX + scanR, mission.centerY + 220, mission.centerZ + scanR);
         List<TacticalAttackEngine.Threat> threats = new ArrayList<>();
-        for (Entity e : level.m_45933_(null, box)) {
+        for (Entity e : level.getEntities(null, box)) {
             if (e instanceof Projectile shot) {
-                if (shot.m_19749_() != null && EngagementPolicy.target(shot.m_19749_())) {
+                if (shot.getOwner() != null && EngagementPolicy.target(shot.getOwner())) {
                     threats.add(new TacticalAttackEngine.Threat(
-                            e.m_20148_(), TacticalAttackEngine.ThreatClass.AIRBORNE,
-                            e.m_20185_(), e.m_20186_(), e.m_20189_(), e.m_6084_()));
+                            e.getUUID(), TacticalAttackEngine.ThreatClass.AIRBORNE,
+                            e.getX(), e.getY(), e.getZ(), e.isAlive()));
                 }
                 continue;
             }
             if (!EngagementPolicy.target(e)) continue;
             TacticalAttackEngine.ThreatClass cls = classifyThreat(e);
             threats.add(new TacticalAttackEngine.Threat(
-                    e.m_20148_(), cls, e.m_20185_(), e.m_20186_(), e.m_20189_(), e.m_6084_()));
+                    e.getUUID(), cls, e.getX(), e.getY(), e.getZ(), e.isAlive()));
         }
         return threats;
     }
 
     private static TacticalAttackEngine.ThreatClass classifyThreat(Entity e) {
-        if (!e.m_20096_() && e.m_20186_() > 0) {
-            String key = String.valueOf(ForgeRegistries.ENTITY_TYPES.getKey(e.m_6095_())).toLowerCase(Locale.ROOT);
+        if (!e.onGround() && e.getY() > 0) {
+            String key = String.valueOf(ForgeRegistries.ENTITY_TYPES.getKey(e.getType())).toLowerCase(Locale.ROOT);
             if (e instanceof VehicleEntity || key.contains("phantom") || key.contains("ghast")
                     || key.contains("dragon") || key.contains("wither") || key.contains("drone") || key.contains("heli")) {
                 return TacticalAttackEngine.ThreatClass.AIRBORNE;
             }
         }
         if (e instanceof VehicleEntity) {
-            String key = String.valueOf(ForgeRegistries.ENTITY_TYPES.getKey(e.m_6095_())).toLowerCase(Locale.ROOT);
+            String key = String.valueOf(ForgeRegistries.ENTITY_TYPES.getKey(e.getType())).toLowerCase(Locale.ROOT);
             if (key.contains("aa") || key.contains("sam") || key.contains("flak") || key.contains("radar")
                     || key.contains("tunguska") || key.contains("pantsir") || key.contains("625") || key.contains("ciws")) {
                 return TacticalAttackEngine.ThreatClass.ANTI_AIR;
@@ -269,8 +269,8 @@ final class TacticalAttackManager {
 
     private static ServerPlayer commanderOf(VehicleEntity vehicle, AutoLandController.Task task) {
         if (task.mode == AutoLandController.MODE_AIRDROP_SORTIE) {
-            return AirdropSortieManager.getCommander(vehicle.m_19879_());
+            return AirdropSortieManager.getCommander(vehicle.getId());
         }
-        return CasMissionManager.getCommander(vehicle.m_19879_());
+        return CasMissionManager.getCommander(vehicle.getId());
     }
 }
