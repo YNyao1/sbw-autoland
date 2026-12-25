@@ -474,11 +474,14 @@ final class CasFlightDirector {
 
         float trackYaw = (float) Math.toDegrees(Math.atan2(-movement.x, movement.z));
         float yawError = Mth.wrapDegrees(trackYaw - v.getYRot());
-        v.setYRot(v.getYRot() + Mth.clamp(yawError, -6, 6));
+        float nextLoopYaw = v.getYRot() + Mth.clamp(yawError, -6, 6);
+        v.setYRot(nextLoopYaw);
+        v.setServerYaw(nextLoopYaw);
         float pitch = pullPitch != 0 ? pullPitch :
                 (float) -Math.toDegrees(Math.atan2(vertical, Math.max(0.1, horizontalLength(movement))));
-        if (pullUp) v.setXRot(pitch);
-        else v.setXRot(Mth.lerp(0.25f, v.getXRot(), pitch));
+        float nextLoopPitch = pullUp ? pitch : Mth.lerp(0.25f, v.getXRot(), pitch);
+        v.setXRot(nextLoopPitch);
+        v.setServerPitch(nextLoopPitch);
         v.setRoll(Mth.lerp(0.30f, v.getRoll(), roll));
         v.setMouseMoveSpeedX(0);
         v.setMouseMoveSpeedY(0);
@@ -668,13 +671,14 @@ final class CasFlightDirector {
         Vec3 direction = normalizeHorizontal(deltaHorizontal(v.position(), point));
         Vec3 old = v.getDeltaMovement();
         double curHSpeed = horizontalLength(old);
-        float curHeadingDeg = flightHeading(v);
+        float curYaw = v.getYRot();
         float desiredHeadingDeg = heading(direction);
-        float headingErr = Mth.wrapDegrees(desiredHeadingDeg - curHeadingDeg);
+        float headingErr = Mth.wrapDegrees(desiredHeadingDeg - curYaw);
         float turnRate = speed > 3 ? 2.0f : 3.0f;
-        float turn = Mth.clamp(headingErr, -turnRate, turnRate);
-        float newHeadingDeg = curHeadingDeg + turn;
-        double rad = Math.toRadians(newHeadingDeg);
+        float turn = Mth.clamp(headingErr * 0.22f, -turnRate, turnRate);
+        if (Math.abs(headingErr) < 0.25f) turn = headingErr;
+        float nextYaw = curYaw + turn;
+        double rad = Math.toRadians(nextYaw);
         double newHSpeed = Mth.lerp(0.15, Math.max(curHSpeed, speed * 0.75), speed);
         double vx = -Math.sin(rad) * newHSpeed;
         double vz = Math.cos(rad) * newHSpeed;
@@ -705,12 +709,15 @@ final class CasFlightDirector {
             double nearFloor = q5TerrainAhead(t.missionLevel, v.position().add(vx, 0, vz), 0, 0) + 8;
             vy = Math.max(vy, nearFloor - v.getY());
         }
-        v.setYRot(newHeadingDeg);
+        v.setYRot(nextYaw);
         float pitch = (float) -Math.toDegrees(Math.atan2(vy, Math.max(0.1, Math.hypot(vx, vz))));
         if (preferredPitch > 0 && vy < -0.12) pitch = (float) preferredPitch;
         if (preferredPitch < 0 && vy > 0.12) pitch = (float) preferredPitch;
-        v.setXRot(Mth.lerp(0.16f, v.getXRot(), pitch));
-        v.setRoll(Mth.lerp(0.12f, v.getRoll(), Mth.clamp(-turn * 9.0f, -28, 28)));
+        float nextPitch = Mth.lerp(0.16f, v.getXRot(), pitch);
+        v.setXRot(nextPitch);
+        v.setServerYaw(nextYaw);
+        v.setServerPitch(nextPitch);
+        v.setRoll(Mth.lerp(0.14f, v.getRoll(), Mth.clamp(-turn * 12.0f, -38f, 38f)));
         v.setMouseMoveSpeedX(0);
         v.setMouseMoveSpeedY(0);
         v.setDeltaRot(0);
@@ -723,8 +730,6 @@ final class CasFlightDirector {
             v.setForwardInputDown(q5Afterburner);
             v.setBackInputDown(false);
             v.setDownInputDown(false);
-            v.setServerYaw(v.getYRot());
-            v.setServerPitch(v.getXRot());
         }
         // The native aircraft engine allows power 3 only while sprint/afterburner is active.
         v.setPower(Mth.lerp(0.08f, v.getPower(), q5Afterburner ? 3.0f : 1.25f));
@@ -817,7 +822,9 @@ final class CasFlightDirector {
     private static boolean fire(VehicleEntity v,String weapon,String fallback,Vec3 aim,double speed,GunProfile profile) {
         var task=AutoLandController.task(v);
         if(task==null || task.returnToBase || task.recallRequested || task.standby || !debit(v,weapon,task)) return false;
-        return EngagementPolicy.impact(task.missionLevel,aim,profile==null?10:profile.radius(),
+        double rad = profile == null ? 10 : profile.radius();
+        EngagementPolicy.spawnStrikeVisual(task.missionLevel, v.position().add(0, -1.2, 0), aim, rad);
+        return EngagementPolicy.impact(task.missionLevel,aim,rad,
                 profile==null?120:profile.damage(),v);
     }
 }

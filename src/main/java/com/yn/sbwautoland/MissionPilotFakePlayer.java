@@ -71,8 +71,17 @@ public class MissionPilotFakePlayer extends ServerPlayer {
     public void tick() {
         if (disconnected) return;
         // Keep entity tick lightweight; aircraft flight is driven directly by AutoLandController.
-        if (this.getVehicle() != null) {
+        Entity veh = this.getVehicle();
+        if (veh != null) {
             this.setDeltaMovement(Vec3.ZERO);
+            float vyaw = veh.getYRot();
+            float vpitch = veh.getXRot();
+            this.setYRot(vyaw);
+            this.yRotO = vyaw;
+            this.setYHeadRot(vyaw);
+            this.yHeadRotO = vyaw;
+            this.setXRot(vpitch);
+            this.xRotO = vpitch;
         }
     }
 

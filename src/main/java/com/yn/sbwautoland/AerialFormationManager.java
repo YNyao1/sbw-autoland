@@ -341,7 +341,7 @@ final class AerialFormationManager {
         net.minecraft.world.entity.Entity best = null;
         int bestPriority = -1;
         for (var e : task.missionLevel.getEntities(vehicle, box)) {
-            if (!EngagementPolicy.target(e)) continue;
+            if (!EngagementPolicy.target(vehicle, e)) continue;
             int pri = 1;
             if (e instanceof VehicleEntity) {
                 String id = String.valueOf(net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(e.getType())).toLowerCase(Locale.ROOT);
@@ -360,6 +360,7 @@ final class AerialFormationManager {
         }
         Vec3 aim = best != null ? best.position() : tgt;
         if (task.quota.fire()) {
+            EngagementPolicy.spawnStrikeVisual(task.missionLevel, vehicle.position().add(0, -1.2, 0), aim, 8.0);
             EngagementPolicy.impact(task.missionLevel, aim, 8.0, 95.0f, vehicle);
         }
     }

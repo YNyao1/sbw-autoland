@@ -59,6 +59,7 @@ public class SbwAutoLandMod {
         MinecraftForge.EVENT_BUS.addListener(KuangbiaoNukeManager::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(KuangbiaoNukeManager::onServerStopping);
         MinecraftForge.EVENT_BUS.addListener(KuangbiaoBombItem::onEntityInteract);
+        MinecraftForge.EVENT_BUS.addListener(IffIdentifierItem::onEntityInteract);
         MinecraftForge.EVENT_BUS.addListener(KuangbiaoCradleItem::onRightClickBlock);
         MinecraftForge.EVENT_BUS.addListener(AirportSurveyorItem::onLeftClickEmpty);
         MinecraftForge.EVENT_BUS.addListener(AirportSurveyorItem::onLeftClickBlock);

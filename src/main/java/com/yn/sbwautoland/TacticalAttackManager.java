@@ -147,9 +147,11 @@ final class TacticalAttackManager {
                     : act.subRole() == TacticalAttackEngine.SubRole.RECON_DRONE ? 5.0 : 8.5;
             float damage = act.subRole() == TacticalAttackEngine.SubRole.BOMBER ? 160.0f
                     : act.subRole() == TacticalAttackEngine.SubRole.STRIKER ? 125.0f : 105.0f;
+            Vec3 firePos = new Vec3(act.fireX(), act.fireY(), act.fireZ());
+            EngagementPolicy.spawnStrikeVisual(task.missionLevel, vehicle.position().add(0, -1.2, 0), firePos, blastRadius);
             EngagementPolicy.impact(
                     task.missionLevel,
-                    new Vec3(act.fireX(), act.fireY(), act.fireZ()),
+                    firePos,
                     blastRadius, damage, vehicle
             );
         }
@@ -179,9 +181,11 @@ final class TacticalAttackManager {
 
         List<AutoLandController.Task> peers = AutoLandController.formationTasks(level, mission.formationId);
         List<TacticalAttackEngine.AircraftState> states = new ArrayList<>(peers.size());
+        Entity leadSource = null;
         for (AutoLandController.Task pt : peers) {
             if (pt.returnToBase || pt.recallRequested) continue;
             if (!(level.getEntity(pt.aircraftId) instanceof VehicleEntity pv) || !pv.isAlive() || pv.isWreck()) continue;
+            if (leadSource == null) leadSource = pv;
             AerialFormationEngine.Role role = classifyRole(pt);
             Vec3 vel = pv.getDeltaMovement();
             double fuelFrac = pv.hasEnergyStorage() && pv.getMaxEnergy() > 0
@@ -196,14 +200,14 @@ final class TacticalAttackManager {
             ));
         }
 
-        List<TacticalAttackEngine.Threat> threats = scanThreats(level, mission);
+        List<TacticalAttackEngine.Threat> threats = scanThreats(level, mission, leadSource);
         Map<UUID, TacticalAttackEngine.ActionCommand> out = ENGINE.step(mission.formationId, now, states, threats);
         LAST_EVAL_TICK.put(mission.formationId, now);
         CACHED_ACTIONS.put(mission.formationId, out);
         return out;
     }
 
-    private static List<TacticalAttackEngine.Threat> scanThreats(ServerLevel level, TacticalAttackEngine.Mission mission) {
+    private static List<TacticalAttackEngine.Threat> scanThreats(ServerLevel level, TacticalAttackEngine.Mission mission, Entity source) {
         if (mission.mode == TacticalAttackEngine.TacticMode.BOMBING_RUN_AB) {
             return List.of();
         }
@@ -214,14 +218,14 @@ final class TacticalAttackManager {
         List<TacticalAttackEngine.Threat> threats = new ArrayList<>();
         for (Entity e : level.getEntities(null, box)) {
             if (e instanceof Projectile shot) {
-                if (shot.getOwner() != null && EngagementPolicy.target(shot.getOwner())) {
+                if (shot.getOwner() != null && EngagementPolicy.target(source, shot.getOwner())) {
                     threats.add(new TacticalAttackEngine.Threat(
                             e.getUUID(), TacticalAttackEngine.ThreatClass.AIRBORNE,
                             e.getX(), e.getY(), e.getZ(), e.isAlive()));
                 }
                 continue;
             }
-            if (!EngagementPolicy.target(e)) continue;
+            if (!EngagementPolicy.target(source, e)) continue;
             TacticalAttackEngine.ThreatClass cls = classifyThreat(e);
             threats.add(new TacticalAttackEngine.Threat(
                     e.getUUID(), cls, e.getX(), e.getY(), e.getZ(), e.isAlive()));

@@ -1888,7 +1888,9 @@ public class AutoLandController {
             double vy = next.y;
             if (vehicle.getY() < terrainFloor) {
                 vy = Math.max(vy, terrainClimbRate(terrainFloor - vehicle.getY()));
-                vehicle.setXRot(Math.min(vehicle.getXRot(), -14.0f));
+                float pullPitch = Math.min(vehicle.getXRot(), -14.0f);
+                vehicle.setXRot(pullPitch);
+                vehicle.setServerPitch(pullPitch);
                 vehicle.setPower(Math.max(vehicle.getPower(), 1.45f));
             }
             // fly() already checks the same swept bounds when it owns the velocity.
@@ -2035,7 +2037,9 @@ public class AutoLandController {
         float yawErr = Mth.wrapDegrees(desiredYaw - vehicle.getYRot());
 
         vehicle.setMouseMoveSpeedX(Mth.clamp(yawErr * 0.7f, -9f, 9f));
-        vehicle.setYRot(vehicle.getYRot() + Mth.clamp(yawErr * 0.12f, -2.0f, 2.0f));
+        float nextGlideYaw = vehicle.getYRot() + Mth.clamp(yawErr * 0.12f, -2.0f, 2.0f);
+        vehicle.setYRot(nextGlideYaw);
+        vehicle.setServerYaw(nextGlideYaw);
         vehicle.setRoll(Mth.lerp(0.20f, vehicle.getRoll(), 0f));
         vehicle.setDeltaRot(vehicle.getDeltaRot() * 0.75f);
 
@@ -2046,7 +2050,9 @@ public class AutoLandController {
         } else {
             targetPitch = Mth.clamp((float) (-altErr * 0.40 + 2.5), -5.0f, 7.5f);
         }
-        vehicle.setXRot(Mth.lerp(0.08f, vehicle.getXRot(), targetPitch));
+        float nextGlidePitch = Mth.lerp(0.08f, vehicle.getXRot(), targetPitch);
+        vehicle.setXRot(nextGlidePitch);
+        vehicle.setServerPitch(nextGlidePitch);
         vehicle.setMouseMoveSpeedY(Mth.clamp((float) (-altErr * 0.025), -0.6f, 0.6f));
 
         float targetPower = (float) (0.24 + 0.60 * frac);
@@ -2093,7 +2099,9 @@ public class AutoLandController {
         vehicle.setDeltaRot(0f);
         vehicle.setRoll(Mth.lerp(0.25f, vehicle.getRoll(), 0f));
         float rolloutPitch = task.rolloutSpeed > 0.65 ? -5.0f : 0.0f;
-        vehicle.setXRot(Mth.lerp(0.18f, vehicle.getXRot(), rolloutPitch));
+        float nextRollPitch = Mth.lerp(0.18f, vehicle.getXRot(), rolloutPitch);
+        vehicle.setXRot(nextRollPitch);
+        vehicle.setServerPitch(nextRollPitch);
 
         float yawErr = Mth.wrapDegrees(ap.headingYaw - vehicle.getYRot());
         float nextRollYaw = vehicle.getYRot() + Mth.clamp(yawErr * 0.22f, -2.5f, 2.5f);
@@ -2209,7 +2217,9 @@ public class AutoLandController {
         vehicle.setMouseMoveSpeedY(0f);
         vehicle.setDeltaRot(0f);
         vehicle.setRoll(Mth.lerp(0.3f, vehicle.getRoll(), 0f));
-        vehicle.setXRot(Mth.lerp(0.3f, vehicle.getXRot(), 0f));
+        float parkPitch = Mth.lerp(0.3f, vehicle.getXRot(), 0f);
+        vehicle.setXRot(parkPitch);
+        vehicle.setServerPitch(parkPitch);
         vehicle.setPower(0.04f);
 
         // Step 1: Turn nose cleanly to face OUT of the hangar (exitYaw) while nudging X onto yellow centerline
@@ -2350,7 +2360,9 @@ public class AutoLandController {
         vehicle.setLeftInputDown(false);
         vehicle.setRightInputDown(false);
         vehicle.setRoll(Mth.lerp(0.3f, vehicle.getRoll(), 0f));
-        vehicle.setXRot(Mth.lerp(0.3f, vehicle.getXRot(), 0f));
+        float alignPitch = Mth.lerp(0.3f, vehicle.getXRot(), 0f);
+        vehicle.setXRot(alignPitch);
+        vehicle.setServerPitch(alignPitch);
 
         float depYaw = departureYaw(task);
         double tFwdX = -Math.sin(Math.toRadians(depYaw));
@@ -2460,7 +2472,8 @@ public class AutoLandController {
         }
 
         double crossTakeoff = takeoffCrossTrack(vehicle, task, tFwdX, tFwdZ);
-        double correction = Mth.clamp(-crossTakeoff * 0.14, -0.10, 0.10);
+        double maxCorrection = Math.min(0.08, task.takeoffSpeed * 0.08);
+        double correction = Mth.clamp(-crossTakeoff * 0.12, -maxCorrection, maxCorrection);
         Vec3 rollVel = new Vec3(tFwdX * task.takeoffSpeed - tFwdZ * correction, vy,
                 tFwdZ * task.takeoffSpeed + tFwdX * correction);
         vehicle.setDeltaMovement(rollVel);
@@ -2533,6 +2546,7 @@ public class AutoLandController {
                 }
             } else {
                 vehicle.setXRot(0f);
+                vehicle.setServerPitch(0f);
                 vehicle.setPower(0.95f);
                 stop(vehicle, driver, true);
                 if (driver != null) {
@@ -2589,7 +2603,9 @@ public class AutoLandController {
         vehicle.setMouseMoveSpeedY(0f);
         vehicle.setDeltaRot(0f);
         vehicle.setRoll(Mth.lerp(0.3f, vehicle.getRoll(), 0f));
-        vehicle.setXRot(Mth.lerp(0.3f, vehicle.getXRot(), 0f));
+        float taxiPitch = Mth.lerp(0.3f, vehicle.getXRot(), 0f);
+        vehicle.setXRot(taxiPitch);
+        vehicle.setServerPitch(taxiPitch);
         vehicle.setPower(0.06f);
 
         double dx = tx - vehicle.getX();
@@ -2730,7 +2746,10 @@ public class AutoLandController {
 
         double dy = ty - vehicle.getY();
         float targetPitch = Mth.clamp((float) (dy * -0.22), -14f, 10f);
-        vehicle.setXRot(Mth.lerp(0.06f, vehicle.getXRot(), targetPitch));
+        float nextPitch = Mth.lerp(0.06f, vehicle.getXRot(), targetPitch);
+        vehicle.setXRot(nextPitch);
+        vehicle.setServerYaw(vehicle.getYRot());
+        vehicle.setServerPitch(nextPitch);
         vehicle.setMouseMoveSpeedY(Mth.clamp((float) (dy * -0.03), -1.2f, 1.0f));
 
         float targetPower;

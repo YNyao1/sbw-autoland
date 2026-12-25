@@ -31,8 +31,8 @@ final class C2Server {
         if(covered){
             var area=new net.minecraft.world.phys.AABB(x-120,p.y+10,z-120,x+120,p.y+220,z+120);
             for(var e:l.getEntities(null,area)){
-                if(e instanceof net.minecraft.world.entity.projectile.Projectile shot && shot.getOwner()!=null && EngagementPolicy.target(shot.getOwner()) ||
-                        (!e.onGround() && EngagementPolicy.target(e))){threat=true;break;}
+                if(e instanceof net.minecraft.world.entity.projectile.Projectile shot && shot.getOwner()!=null && EngagementPolicy.target(plane,shot.getOwner()) ||
+                        (!e.onGround() && EngagementPolicy.target(plane,e))){threat=true;break;}
             }
         }
         return pictures.computeIfAbsent(t.aircraftId,k->new C2Policy.AirPicture()).sample(covered,threat);

@@ -67,29 +67,33 @@ public final class EngagementPolicy {
     static void place(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent e){
         if(resolving()||guarded(e.getEntity()))e.setCanceled(true);
     }
-    private static boolean protectedCrew(Entity e){
-        return e instanceof Player || e.getPassengers().stream().anyMatch(EngagementPolicy::protectedCrew);
-    }
     static boolean target(Entity e){
-        if(e==null || !e.isAlive() || e instanceof net.minecraft.world.entity.boss.wither.WitherBoss
-            || e instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon
-            || e instanceof net.minecraft.world.entity.monster.Creeper
-            || e instanceof net.minecraft.world.entity.monster.EnderMan
-            || e instanceof net.minecraft.world.entity.monster.Silverfish)return false;
-        boolean vehicle=e instanceof VehicleEntity;
-        boolean friend=UnitRegistry.busy(e)||e.getTags().contains("c2_friendly") || e.getVehicle()!=null
-                || IffIdentifierItem.hasIdentifier(e);
-        if(vehicle){
-            VehicleEntity v=(VehicleEntity)e;
-            if(v.isWreck() || AutoLandController.task(v)!=null)return false;
-            if(e.getPassengers().stream().anyMatch(EngagementPolicy::protectedCrew)
-                    || AirdropManager.isCargoTethered(e) || AirdropManager.isChuteActive(e))return false;
-            if(e.level() instanceof ServerLevel l){
-                for(var a:AirportConfig.getAirports()) if(a.bounds().contains(e.position()))return false;
+        if(e==null || !e.isAlive() || controlled(e)) return false;
+        boolean friend = UnitRegistry.busy(e)
+                || e.getTags().contains("c2_friendly")
+                || IffIdentifierItem.hasIdentifier(e)
+                || (e.getVehicle() != null && (controlled(e.getVehicle())
+                    || e.getVehicle().getTags().contains("c2_friendly")
+                    || IffIdentifierItem.hasIdentifier(e.getVehicle())));
+        if(friend) return false;
+
+        if(e instanceof VehicleEntity v){
+            if(v.isWreck() || AutoLandController.task(v)!=null
+                    || AirdropManager.isCargoTethered(e) || AirdropManager.isChuteActive(e)) return false;
+            if(e.level() instanceof ServerLevel){
+                for(var a:AirportConfig.getAirports()) if(a.bounds().contains(e.position())) return false;
             }
+            return true;
         }
-        return C2Policy.hostile(e instanceof Player,false,friend,
-                vehicle?e.getTags().contains("c2_hostile"):e instanceof Enemy);
+        if(e instanceof Player p){
+            return !p.isSpectator() && !p.isCreative();
+        }
+        return e instanceof Enemy || e.getTags().contains("c2_hostile");
+    }
+    static boolean target(Entity source, Entity e){
+        if(!target(e)) return false;
+        if(source != null && (source == e || IffIdentifierItem.sameTeam(source, e))) return false;
+        return true;
     }
     private static final String TYPE="c2_impact";
     static boolean damage(ServerLevel level,Entity source,Entity e,float amount){
@@ -113,6 +117,31 @@ public final class EngagementPolicy {
     static boolean vehicleResult(float before,float after,boolean destroyed){
         return before>0 && (destroyed || after<before);
     }
+    static void spawnStrikeVisual(ServerLevel level, Vec3 from, Vec3 to, double radius) {
+        if (level == null || from == null || to == null) return;
+        double dist = from.distanceTo(to);
+        if (!Double.isFinite(dist) || dist < 1.0) return;
+        int steps = (int) Math.min(48, Math.max(8, dist / 6.0));
+        for (int i = 1; i <= steps; i++) {
+            double f = (double) i / steps;
+            double px = from.x + (to.x - from.x) * f;
+            double py = from.y + (to.y - from.y) * f;
+            double pz = from.z + (to.z - from.z) * f;
+            level.sendParticles(radius >= 5.0 ? ParticleTypes.CAMPFIRE_COSY_SMOKE : ParticleTypes.FLAME,
+                    px, py, pz, 1, 0.08, 0.08, 0.08, 0.0);
+        }
+        if (radius >= 5.0) {
+            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, to.x, to.y + 0.5, to.z, 1, 0.5, 0.5, 0.5, 0.0);
+            level.sendParticles(ParticleTypes.FLAME, to.x, to.y + 0.5, to.z, 16, 1.5, 1.0, 1.5, 0.08);
+            level.playSound(null, to.x, to.y, to.z, net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE,
+                    net.minecraft.sounds.SoundSource.HOSTILE, 3.0f, 0.85f);
+        } else {
+            level.sendParticles(ParticleTypes.FLAME, to.x, to.y + 0.5, to.z, 8, 0.6, 0.6, 0.6, 0.05);
+            level.playSound(null, to.x, to.y, to.z, net.minecraft.sounds.SoundEvents.FIREWORK_ROCKET_BLAST,
+                    net.minecraft.sounds.SoundSource.HOSTILE, 2.0f, 1.2f);
+        }
+    }
+
     static boolean impact(ServerLevel level,Vec3 point,double radius,float damage,Entity source){
         boolean success=false;
         double x=point.x,y=point.y,z=point.z;
