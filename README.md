@@ -32,7 +32,10 @@ Generic multi-runway airport scheduling, prioritized SIPP taxiing, unmanned CAS 
 # Launch dedicated server smoke test
 ./gradlew runServer
 ```
+### License
+This project is licensed under the [MIT License](LICENSE) - Copyright (c) 2026 YNyao.
 
+Please keep the original author credit (YNyao) and repository link when redistributing, modifying, or including this mod in a modpack.
 ---
 
 <a id="中文说明"></a>
@@ -63,3 +66,7 @@ Generic multi-runway airport scheduling, prioritized SIPP taxiing, unmanned CAS 
 # 启动专用服务端冒烟测试
 ./gradlew runServer
 ```
+### 开源协议与署名
+本项目基于 [MIT License](LICENSE) 开源 - Copyright (c) 2026 YNyao。
+
+二次分发、修改或整合包收录请保留原作者署名（YNyao）及原仓库链接。
