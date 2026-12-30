@@ -503,12 +503,31 @@ final class C2Server {
             if(t!=null && t.standby && !t.returnToBase && !t.recallRequested && t.phase==11){
                 state+=pictures.containsKey(id) && pictures.get(id).confirmed?" · 空域净空":" · 未确认";
             }else pictures.remove(id);
+            if(t!=null && !t.returnToBase && !t.recallRequested && t.tacticalMode!=null && t.tacticalMode!=TacticalAttackEngine.TacticMode.NONE){
+                String tag=switch(t.tacticalMode){
+                    case CAP_ZONE -> "蓝圈空优";
+                    case SEARCH_DESTROY_ZONE -> "红圈清剿";
+                    case MQ9_ISR_RECON -> "侦察天眼";
+                    case BOMBING_RUN_AB -> "拉线轰炸";
+                    case CAS_ARMOR_PRIORITY -> "对地支援";
+                    case GUNSHIP_PYLON -> "炮艇盘旋";
+                    default -> "";
+                };
+                if(!tag.isEmpty())state+=" · "+tag;
+            }
             if(t!=null && t.loadout!=null && t.loadout.mode()==AircraftCatalog.Q5_NUKE)state+=" · 核任务";
             if(KuangbiaoNukeManager.isQ5(v))state+=KuangbiaoNukeManager.isQ5Loaded(v)?" · 核备便":" · 未挂弹";
             if(transport)state+=AirdropManager.hasPayload(v)?" · 满舱":" · 空舱";
             Vec3 goal=t==null||t.strikeTarget==null?v.position():t.strikeTarget;
             if(t!=null && (t.returnToBase||t.recallRequested))goal=new Vec3(t.airport.touchdownX,70,t.airport.touchdownZ);
-            int radius=t==null||t.returnToBase?0:t.standby?120:t.phase==14?(t.aircraft.drone()?205:175):0;
+            boolean zoneTactic=t!=null && !t.returnToBase && !t.recallRequested && (
+                    t.tacticalMode==TacticalAttackEngine.TacticMode.CAP_ZONE
+                    || t.tacticalMode==TacticalAttackEngine.TacticMode.SEARCH_DESTROY_ZONE
+                    || t.tacticalMode==TacticalAttackEngine.TacticMode.MQ9_ISR_RECON);
+            int radius=t==null||t.returnToBase||t.recallRequested?0
+                    :zoneTactic?(int)Math.round(Math.max(80.0,Math.min(450.0,t.tacticalRadius>0?t.tacticalRadius:200.0)))
+                    :t.standby?120
+                    :t.phase==14?(t.aircraft.drone()?205:175):0;
             String stand=c==null?"":UnitRegistry.stand(c.ap,c.stand);
             if(!reportable(goal))continue;
             var row=new Row(id,kind,clip(label,128),state,v.getX(),v.getY(),v.getZ(),

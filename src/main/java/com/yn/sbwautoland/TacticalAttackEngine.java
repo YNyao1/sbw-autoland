@@ -293,14 +293,21 @@ public final class TacticalAttackEngine {
             }
         }
 
-        if (inZone.isEmpty()) {
+        boolean anyOnStation = false;
+        for (AircraftState a : planes) {
+            if (Math.hypot(a.x - m.centerX, a.z - m.centerZ) <= m.radius + 140.0) {
+                anyOnStation = true;
+                break;
+            }
+        }
+        if (anyOnStation && inZone.isEmpty()) {
             m.areaClearTicks++;
             if (m.areaClearTicks >= AREA_CLEAR_CONFIRM_TICKS) {
                 m.areaCleared = true;
             }
         } else {
             m.areaClearTicks = 0;
-            m.areaCleared = false;
+            if (!inZone.isEmpty()) m.areaCleared = false;
         }
 
         Map<UUID, ActionCommand> out = new LinkedHashMap<>();
@@ -380,9 +387,10 @@ public final class TacticalAttackEngine {
     private Map<UUID, ActionCommand> stepBombingRunAB(Mission m, long tick, List<AircraftState> planes) {
         double dx = m.endX - m.centerX;
         double dz = m.endZ - m.centerZ;
-        double runLen = Math.max(80.0, Math.hypot(dx, dz));
-        double ux = dx / runLen;
-        double uz = dz / runLen;
+        double rawLen = Math.hypot(dx, dz);
+        double runLen = Math.max(80.0, rawLen);
+        double ux = rawLen > 1e-4 ? dx / rawLen : 0.0;
+        double uz = rawLen > 1e-4 ? dz / rawLen : 1.0;
         double rx = -uz;
         double rz = ux;
 
@@ -392,7 +400,10 @@ public final class TacticalAttackEngine {
             if (a.role == AerialFormationEngine.Role.BOMBER) bombers.add(a);
             else escorts.add(a);
         }
-        if (bombers.isEmpty()) bombers.addAll(planes);
+        if (bombers.isEmpty()) {
+            bombers.addAll(planes);
+            escorts.clear();
+        }
 
         double baseAlt = Math.max(195.0, m.centerY + 115.0);
         Map<UUID, ActionCommand> out = new LinkedHashMap<>();
@@ -671,11 +682,19 @@ public final class TacticalAttackEngine {
                 groundThreats.add(t);
             }
         }
-        if (groundThreats.isEmpty()) {
+        boolean anyOnStation = false;
+        for (AircraftState a : planes) {
+            if (Math.hypot(a.x - m.centerX, a.z - m.centerZ) <= m.radius + 140.0) {
+                anyOnStation = true;
+                break;
+            }
+        }
+        if (anyOnStation && groundThreats.isEmpty()) {
             m.areaClearTicks++;
             if (m.areaClearTicks >= AREA_CLEAR_CONFIRM_TICKS) m.areaCleared = true;
         } else {
             m.areaClearTicks = 0;
+            if (!groundThreats.isEmpty()) m.areaCleared = false;
         }
 
         Map<UUID, ActionCommand> out = new LinkedHashMap<>();

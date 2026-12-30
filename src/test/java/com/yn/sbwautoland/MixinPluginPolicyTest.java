@@ -43,9 +43,9 @@ public class MixinPluginPolicyTest {
     }
 
     @Test
-    void sbwOnlyEnables16CoreAndSkips7DragonRiseMixins() throws Exception {
+    void sbwOnlyEnables17CoreAndSkips7DragonRiseMixins() throws Exception {
         List<String> allMixins = loadDeclaredMixins();
-        assertEquals(23, allMixins.size(), "Expected 23 total declared mixins");
+        assertEquals(24, allMixins.size(), "Expected 24 total declared mixins");
 
         Set<String> enabled = new HashSet<>();
         Set<String> skipped = new HashSet<>();
@@ -57,16 +57,16 @@ public class MixinPluginPolicyTest {
             }
         }
 
-        assertEquals(16, enabled.size(), "SBW-only mode must enable exactly 16 core mixins");
+        assertEquals(17, enabled.size(), "SBW-only mode must enable exactly 17 core mixins");
         assertEquals(7, skipped.size(), "SBW-only mode must skip exactly 7 DragonRise/Kuangbiao mixins");
         assertEquals(SbwAutoLandMixinPlugin.DRAGONRISE_GATED_MIXINS, skipped,
                 "Skipped set must match DRAGONRISE_GATED_MIXINS exactly");
     }
 
     @Test
-    void sbwWithDragonRiseEnablesAll23Mixins() throws Exception {
+    void sbwWithDragonRiseEnablesAll24Mixins() throws Exception {
         List<String> allMixins = loadDeclaredMixins();
-        assertEquals(23, allMixins.size());
+        assertEquals(24, allMixins.size());
 
         int enabledCount = 0;
         for (String mixin : allMixins) {
@@ -74,7 +74,7 @@ public class MixinPluginPolicyTest {
                     "All mixins must be enabled when dragonrise_reforge is present: " + mixin);
             enabledCount++;
         }
-        assertEquals(23, enabledCount);
+        assertEquals(24, enabledCount);
     }
 
     @Test

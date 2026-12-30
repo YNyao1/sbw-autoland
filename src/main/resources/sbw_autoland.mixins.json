@@ -24,6 +24,7 @@
     "MissionVehicleMixin",
     "MissionLevelMixin",
     "MissionPilotMixin",
+    "MissionSleepMixin",
     "MissionShellMixin"
   ],
   "client": [

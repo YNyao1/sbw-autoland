@@ -430,8 +430,20 @@ public final class TaxiwayGraph {
                              double initDirX, double initDirZ, boolean ignoreDirection,
                              Map<Edge, Integer> directedFlow) {
         // A plane already on the other runway may taxi OFF it. Subsequent routing may not re-enter it.
-        Edge sourceRunway = edges.stream().filter(e -> e.runway != null && !e.runway.equals(runway)
-                && e.project(from).distance(from) <= runwayWidths.getOrDefault(e.runway, 22.5)).findFirst().orElse(null);
+        // Do not snap aircraft already sitting on an adjacent taxiway/connector back onto an active runway.
+        double minTaxiDist = edges.stream().filter(e -> e.runway == null)
+                .mapToDouble(e -> e.project(from).distance(from)).min().orElse(Double.POSITIVE_INFINITY);
+        Edge sourceRunway = edges.stream().filter(e -> {
+            if (e.runway == null || e.runway.equals(runway)) return false;
+            double dx = e.b.x - e.a.x, dz = e.b.z - e.a.z;
+            double lenSq = dx * dx + dz * dz;
+            if (lenSq < 1e-6) return false;
+            double along = ((from.x - e.a.x) * dx + (from.z - e.a.z) * dz) / lenSq;
+            if (along < 0.0 || along > 1.0) return false;
+            double rwDist = e.project(from).distance(from);
+            if (rwDist > runwayWidths.getOrDefault(e.runway, 22.5)) return false;
+            return minTaxiDist > 3.0 || rwDist + 1e-3 < minTaxiDist;
+        }).min(Comparator.comparingDouble(e -> e.project(from).distance(from))).orElse(null);
         if (sourceRunway != null) {
             Set<Edge> exitOnly = new HashSet<>(excluded);
             for (Edge edge : edges) if (!sourceRunway.runway.equals(edge.runway)) exitOnly.add(edge);
@@ -460,7 +472,7 @@ public final class TaxiwayGraph {
                     best.addAll(second.subList(1, second.size()));
                 }
             }
-            return best;
+            if (!best.isEmpty()) return best;
         }
         return routeInternal(from, to, runway, occupied, excluded, initDirX, initDirZ, ignoreDirection, directedFlow);
     }

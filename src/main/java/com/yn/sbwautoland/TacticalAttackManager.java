@@ -137,7 +137,7 @@ final class TacticalAttackManager {
         if (act.triggerDrop() && task.mode == AutoLandController.MODE_AIRDROP_SORTIE && !task.airdropDropTriggered) {
             AirdropManager.setC130Hatch(vehicle, true);
             task.airdropDropTriggered = AirdropManager.triggerAirdropForPlane(vehicle, task.commanderUuid);
-            if (cmd != null) {
+            if (task.airdropDropTriggered && cmd != null) {
                 cmd.displayClientMessage(Component.literal("§a[C-130集群空投] 🟢 错开落点绿灯亮起，正在投放重装步战车！"), false);
             }
         }

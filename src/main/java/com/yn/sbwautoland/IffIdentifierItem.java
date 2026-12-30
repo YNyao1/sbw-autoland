@@ -107,12 +107,13 @@ public class IffIdentifierItem extends Item {
         return e;
     }
 
-    /** Vanilla scoreboard team check (only protects when both sides belong to the same explicit team). */
+    /** Vanilla scoreboard team check (also protects an unmanned aircraft's commander and shared-owner assets). */
     public static boolean sameTeam(Entity a, Entity b) {
         if (a == null || b == null || a == b) return false;
         Entity ownerA = resolveTeamOwner(a);
         Entity ownerB = resolveTeamOwner(b);
         if (ownerA == null || ownerB == null) return false;
+        if (ownerA == ownerB) return true;
         try {
             Team ta = ownerA.getTeam();
             Team tb = ownerB.getTeam();

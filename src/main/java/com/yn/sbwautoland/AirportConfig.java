@@ -311,6 +311,11 @@ public class AirportConfig {
             this.straightLength = straightLength;
             this.patternWidth = patternWidth;
             this.turnSide = turnSide == 0 ? 1 : (turnSide > 0 ? 1 : -1);
+            this.takeoffStartX = tx;
+            this.takeoffStartZ = tz;
+            this.takeoffYaw = headingYaw;
+            this.taxiwayZ = tz;
+            this.connectorXs = new double[0];
         }
 
         public Hangar getHangar(int idx) {

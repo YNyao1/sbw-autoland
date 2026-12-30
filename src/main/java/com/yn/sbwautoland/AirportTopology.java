@@ -237,11 +237,12 @@ public final class AirportTopology {
         }
 
         // A bend or a split of a long centerline at a degree-two waypoint supplies
-        // no passing opportunity. Treat the whole span between junctions as one lane.
+        // no passing opportunity. Treat the whole span between junctions as one lane,
+        // ignoring stand spurs so hangar rows remain a single head-on-protected lane.
         private void indexSingleLanes() {
             Map<TaxiwayGraph.Point, List<TaxiwayGraph.Edge>> adjacency = new HashMap<>();
             for (var edge : graph.edges()) {
-                if (edge.runway() != null) continue;
+                if (edge.runway() != null || edge.standId() != null) continue;
                 adjacency.computeIfAbsent(edge.a(), p -> new ArrayList<>()).add(edge);
                 adjacency.computeIfAbsent(edge.b(), p -> new ArrayList<>()).add(edge);
             }
@@ -253,8 +254,12 @@ public final class AirportTopology {
                 }
             }
             for (var edge : graph.edges()) {
-                if (edge.runway() == null && !laneDirections.containsKey(edge))
+                if (edge.runway() == null && edge.standId() == null && !laneDirections.containsKey(edge))
                     indexLane(adjacency, edge.a(), edge, ++laneId);
+            }
+            for (var edge : graph.edges()) {
+                if (edge.runway() == null && edge.standId() != null && !laneDirections.containsKey(edge))
+                    laneDirections.put(edge, ++laneId);
             }
         }
 

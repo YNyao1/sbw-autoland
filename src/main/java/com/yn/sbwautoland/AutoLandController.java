@@ -811,19 +811,32 @@ public class AutoLandController {
     }
 
     /**
-     * Checks for untracked/external vehicles (e.g. player-driven or parked obstacles) on the runway.
-     * Tracked ACTIVE_TASKS aircraft are managed directly by the per-runway RunwayTower state machine.
+     * Checks for untracked/external vehicles (e.g. player-driven or parked obstacles) on the runway,
+     * as well as any tracked aircraft crossing this runway without holding this runway's tower clearance.
      */
     private static boolean hasExternalRunwayObstacle(Task task, AirportConfig.Airport.Runway runway) {
         if (task.missionLevel == null) return false;
         AABB zone = new AABB(runway.minX - 4, runway.touchdownY - 8, runway.minZ - 4,
                 runway.maxX + 4, runway.touchdownY + 18, runway.maxZ + 4);
         return task.missionLevel.getEntitiesOfClass(VehicleEntity.class, zone).stream()
-                .anyMatch(v -> v.getId() != task.vehicleId && v.isAlive()
-                        && !ACTIVE_TASKS.containsKey(v.getId())
-                        && !AirdropManager.isCargoTethered(v)
-                        && (v.getVehicle() == null || v.getVehicle().getId() != task.vehicleId)
-                        && isOnRunwayZone(runway, v) && v.getY() <= runway.touchdownY + 18);
+                .anyMatch(v -> {
+                    if (v.getId() == task.vehicleId || !v.isAlive()
+                            || AirdropManager.isCargoTethered(v)
+                            || (v.getVehicle() != null && v.getVehicle().getId() == task.vehicleId)
+                            || !isOnRunwayZone(runway, v) || v.getY() > runway.touchdownY + 18) {
+                        return false;
+                    }
+                    Task other = ACTIVE_TASKS.get(v.getId());
+                    if (other == null) return true;
+                    boolean managedByThisRunway = other.activeRunway != null
+                            && runway.id != null
+                            && runway.id.equals(other.activeRunway.id)
+                            && (other.phase == PHASE_GLIDESLOPE || other.phase == PHASE_ROLLOUT
+                            || other.phase == PHASE_TAKEOFF_ROLL || other.phase == PHASE_CLIMB
+                            || (other.phase == PHASE_TAXI_TO_RUNWAY && other.runwayEntryReserved)
+                            || other.phase == PHASE_TAXI_TO_HANGAR);
+                    return !managedByThisRunway;
+                });
     }
 
     private static boolean runwayOccupied(Task task, AirportConfig.Airport.Runway runway) {
@@ -1380,6 +1393,13 @@ public class AutoLandController {
                 && p.z() >= r.minZ - 4 && p.z() <= r.maxZ + 4;
     }
 
+    static double distanceToRunwayZone(AirportConfig.Airport.Runway r, TaxiwayGraph.Point p) {
+        if (r == null || p == null) return Double.POSITIVE_INFINITY;
+        double clampedX = Math.max(r.minX - 4.0, Math.min(r.maxX + 4.0, p.x()));
+        double clampedZ = Math.max(r.minZ - 4.0, Math.min(r.maxZ + 4.0, p.z()));
+        return Math.hypot(p.x() - clampedX, p.z() - clampedZ);
+    }
+
     private static AirportConfig.Airport.Runway findRunwayById(AirportConfig.Airport airport, String id) {
         if (airport == null || id == null) return null;
         for (AirportConfig.Airport.Runway r : airport.runways()) {
@@ -1426,13 +1446,15 @@ public class AutoLandController {
             return false;
         }
 
-        // Patch 1 (Runway Crossing Guard): taxiway edge crossing ANOTHER runway must stop at ~16m
-        // hold-short and confirm with that runway's tower that no takeoff roll or landing is active!
+        // Patch 1 (Runway Crossing Guard): taxiway edge crossing ANOTHER runway must stop right outside
+        // that runway's protected zone (regardless of runway width) and confirm no takeoff/landing is active!
         String crossedRwId = topo.crossesRunwayId(edge);
         if (crossedRwId != null && (!crossedRwId.equals(task.activeRunway.id) || departure && !runwayEntry)) {
             AirportConfig.Airport.Runway crossedRw = findRunwayById(task.airport, crossedRwId);
             if (crossedRw != null) {
-                if (position.distance(to) <= holdDist + 2.0 && !isPointOnRunwayZone(crossedRw, position)) {
+                double distToZone = distanceToRunwayZone(crossedRw, position);
+                double crossHoldDist = task.heavyRunwayRequired ? 12.0 : 8.0;
+                if (distToZone > 0.0 && distToZone <= crossHoldDist) {
                     RunwayTower crossedTower = towerFor(task, crossedRw);
                     if (!crossedTower.canCrossRunway(hasExternalRunwayObstacle(task, crossedRw))) {
                         task.radarBlocker = -1;

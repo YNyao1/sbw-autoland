@@ -1084,7 +1084,8 @@ public class AirdropManager {
             var task=AutoLandController.task(plane);
             boolean controlled=seq.mission==null ? plane.getNthEntity(0)!=null && seq.ownerUuid.equals(plane.getNthEntity(0).getUUID())
                 : task!=null && seq.mission.equals(task.missionId) && !task.recallRequested && !task.returnToBase
-                && task.phase==AutoLandController.PHASE_AIRDROP_DROP && AirdropSortieManager.validPilot(plane);
+                && (task.phase==AutoLandController.PHASE_AIRDROP_DROP || task.phase==AutoLandController.PHASE_TACTICAL_EXEC)
+                && AirdropSortieManager.validPilot(plane);
             if(!controlled || seq.approved==null || !seq.approved.valid(manifest(plane),seq.vehicleReleased,seq.jumped)){
                 it.remove();syncTetheredCargoNow(plane);setC130Hatch(plane,false);
                 if(task!=null && seq.mission!=null)AutoLandController.beginReturn(task);

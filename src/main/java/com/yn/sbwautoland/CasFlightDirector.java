@@ -824,7 +824,8 @@ final class CasFlightDirector {
         if(task==null || task.returnToBase || task.recallRequested || task.standby || !debit(v,weapon,task)) return false;
         double rad = profile == null ? 10 : profile.radius();
         EngagementPolicy.spawnStrikeVisual(task.missionLevel, v.position().add(0, -1.2, 0), aim, rad);
-        return EngagementPolicy.impact(task.missionLevel,aim,rad,
+        EngagementPolicy.impact(task.missionLevel,aim,rad,
                 profile==null?120:profile.damage(),v);
+        return true;
     }
 }

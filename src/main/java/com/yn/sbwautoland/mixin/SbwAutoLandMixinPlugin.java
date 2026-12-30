@@ -38,7 +38,7 @@ public final class SbwAutoLandMixinPlugin implements IMixinConfigPlugin {
         LoadingModList modList = LoadingModList.get();
         this.dragonRisePresent = modList != null && modList.getModFileById(DRAGONRISE_MOD_ID) != null;
         if (!this.dragonRisePresent) {
-            LOGGER.info("[SBW AutoLand] Optional mod '{}' not detected; skipping {} DragonRise/Kuangbiao mixins (16 core mixins remain active).",
+            LOGGER.info("[SBW AutoLand] Optional mod '{}' not detected; skipping {} DragonRise/Kuangbiao mixins (17 core mixins remain active).",
                     DRAGONRISE_MOD_ID, DRAGONRISE_GATED_MIXINS.size());
         } else {
             LOGGER.info("[SBW AutoLand] Optional mod '{}' detected; enabling all {} DragonRise/Kuangbiao mixins.",

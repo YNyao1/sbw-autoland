@@ -9,11 +9,37 @@
 | 版本阶段 | 对应位置 / 标识 | 产物与校验 | 状态 |
 | :--- | :--- | :--- | :--- |
 | **网站已上传基线 (`v0.9.0-beta.1`)** | GitHub `YNyao1/sbw-autoland@main` (`43706d0`) / Modrinth 首发包 | 2026-12-24 19:50 上传版（约 `848 KB`） | 已上传至模组网站与 GitHub |
-| **当前本地最新版 (`v0.9.0-beta.1` 本地热修封存版，建议下次发 `v0.9.0-beta.2`)** | `d:\Gemini\sbw-autoland` 本地 `main` 分支（领先远程 1 个 commit）<br>已构建并部署至 `F:\MC\.minecraft\versions\1.20.1-Forge_47.4.20\mods\sbw-autoland-0.9.0-beta.1.jar` | `851,460` 字节<br>SHA256: `3A008963AAE306F0C95A8792152F5DC2F5DE76F29A08E4AF72F8B1EEDDAF49B1` | 已通过 `test`、`build` 与 `verifyJar`（365 项 C2 校验 + 字节码/refmap 校验），**已本地 `git commit` 封存，尚未推送 GitHub / 尚未重新上传模组网站** |
+| **v0.9.0-beta.2（当前发布版）** | `d:\Gemini\sbw-autoland` `main` 分支 / Tag `v0.9.0-beta.2` | `sbw-autoland-0.9.0-beta.2.jar`（`870,984` 字节）<br>SHA256: `FBB02E47E9FC41C5AE0A8F6DE8862A5281B0C0E39D450ECDC4F8E388BC3D48E3` | 已通过 `test` 与 `build`（含 365 项 C2 校验与 7 项 Tier-1 回归测试），推送至 GitHub Release 与 CurseForge |
 
 ---
 
-## 相对「网站已上传版 (`43706d0`)」的全部新增修复（共 9 个文件，+167 / -58 行）
+## 相对「网站已上传版 (`43706d0`)」的全部新增修复与改版
+
+### 第四批稳定性与回归修复（2026-12-28 ~ 12-30）
+
+1. **任务假人飞行员不再阻挡玩家睡觉**
+   - 新增 `MissionSleepMixin`（已注册至 `sbw_autoland.mixins.json`）：在原版 `SleepStatus` 统计睡眠人数时过滤 `MissionPilotFakePlayer`，避免空中出击编队存在时玩家无法跳过夜晚。
+2. **机场拓扑与滑行道防对撞 / 防误吸附修复**
+   - `AirportTopology.java`：单向车道索引忽略机位支线（`standId`），让整排停机坪保持连续的对向防撞保护。
+   - `TaxiwayGraph.java`：改进相邻跑道脱离判定，防止已位于滑行道/联络道的飞机被误吸附回活跃跑道；脱离路径为空时自动回退至常规路由。
+   - `AirportConfig.java`：补全构造函数中起飞起点与滑行道坐标初始化。
+3. **战术引擎与空投/打击链路鲁棒性增强**
+   - `TacticalAttackEngine.java`：区域净空计时要求至少有一架编队飞机进入阵位，避免未到场即误判清场；修复 `A→B` 轰炸起终点重合时的零向量归一化与无轰炸机时的护航降级重复分配。
+   - `AirdropManager.java`：允许 `PHASE_TACTICAL_EXEC` 阶段的受控空投序列正常执行。
+   - `CasFlightDirector.java`：武器发射并扣减弹药后正确返回 `true`。
+   - 新增 `Tier1BlindTestRegressionTest.java` 回归测试覆盖上述边界条件。
+
+### 第三批改版：极简现代战术平板风前端重做 + 红/蓝圈拉半径画圈（2026-12-28）
+
+1. **打通蓝圈空优 / 红圈清剿 / 侦察天眼「实时拉圈」与服务器半径同步**
+   - `C2Server.java`：修复 `snapshot()` 漏传 `PHASE_TACTICAL_EXEC` 战术半径的问题，实时同步 `t.tacticalRadius`（`80m ~ 450m`），并在 `state` 中附加任务类型标签（`蓝圈空优` / `红圈清剿` / `侦察天眼` / `拉线轰炸` 等），让手持战术地图与世界内 01 战略巨幕均能准确显示对应颜色的战术圈。
+   - `TacticalStrikeMapScreen.java`：轮盘选择「蓝圈空优 / 红圈清剿 / 侦察天眼」后进入实时拉圈模式，以落点为圆心拖动鼠标预览半透明蓝/红/紫战区圈与动态半径米数（`80~450m`，原地左键默认 `220m`/`200m`），左键确认下达，右键或 `ESC` 取消；同步优化 `A→B 轰炸` 拉线距离提示。
+2. **共用地图核心重做（极简现代战术平板风）**
+   - `C2Plot.java`：在 JourneyMap 底图上叠加深炭黑压暗层、低对比度坐标网格与交叉刻度；按任务类型分色绘制去重后的透明战术圈与虚线边界；将统一 7×9 十字架替换为带航向的战斗机三角翼、运输机平直翼、王牌空心菱形、地面盾形图标；将实心黑洞选中框改为四角准星括号，并为所有单位标签加上半透明胶囊底板。
+3. **联合战术调度台与 Blaze3D 战术环形轮盘**
+   - `TacticalStrikeMapScreen.java`：重做悬浮磨砂炭黑顶/底栏（含动态世界比例尺）、左上角信息卡（状态徽章 + 内嵌任务条）、右下角编队胶囊与居中提示条；用原生 Blaze3D `TRIANGLE_STRIP`/`TRIANGLE_FAN` 实现方案 B **战术环形轮盘**，自动按当前可用指令数均分扇区，带外圈色弧、悬停微扩高亮与圆心坐标摘要，彻底消除指令重叠。
+4. **世界内 5×3 C2 巨幕全面翻新**
+   - `C2DisplayRenderer.java`：`Layer` 新增原生 Alpha 混合与独立压暗层；`01 STRATEGIC` 巨幕补齐现代顶栏、左下角兵力实时摘要卡与右下角图例；`02 READINESS` 巨幕重构为「顶部 4 枚进度条 KPI 卡 + 左侧 3×6 停机坪卡片（超出自动 `+N 更多机位` 永不溢出）+ 右侧活动编队 / 协同单位 Bento 卡片」。
 
 ### 第二批热修（2026-12-25）
 
@@ -48,6 +74,8 @@
 
 - `src/main/java/com/yn/sbwautoland/AerialFormationManager.java`
 - `src/main/java/com/yn/sbwautoland/AutoLandController.java`
+- `src/main/java/com/yn/sbwautoland/C2DisplayRenderer.java`
+- `src/main/java/com/yn/sbwautoland/C2Plot.java`
 - `src/main/java/com/yn/sbwautoland/C2Server.java`
 - `src/main/java/com/yn/sbwautoland/CasFlightDirector.java`
 - `src/main/java/com/yn/sbwautoland/EngagementPolicy.java`
@@ -55,6 +83,7 @@
 - `src/main/java/com/yn/sbwautoland/MissionPilotFakePlayer.java`
 - `src/main/java/com/yn/sbwautoland/SbwAutoLandMod.java`
 - `src/main/java/com/yn/sbwautoland/TacticalAttackManager.java`
+- `src/main/java/com/yn/sbwautoland/TacticalStrikeMapScreen.java`
 
 ---
 
